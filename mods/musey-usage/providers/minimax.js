@@ -13,7 +13,7 @@ const WINDOWS = {
   weekly_all: { id: "weekly_all", short: "7 天", long: "7 天窗口剩余", durationSec: WEEK },
 };
 
-const CREDITS_WINDOW = { id: "credits", short: "积分", long: "Credits 剩余（积分）" };
+const CREDITS_WINDOW = { id: "credits", short: "积分", long: "Credits 剩余" };
 
 export function parse(text, now) {
   const msg = jsonLines(text).find((m) => m.type === "control_response");

@@ -1,17 +1,19 @@
 // 来源：github.com/nozikov/herdr-usage-limits（MIT）mods/usage-limits/ui/card.js
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { CREDITS_COLUMN_W, DIMMED, LEFT_COLUMN_W, NO_READING, PERCENT_COLUMN_W, levelColor, limitNumberColor, modIcon, numberCell, providerIcon, usageBar } from "./kit.js";
+import { CREDITS_BAR_W, CREDITS_COLUMN_W, DIMMED, LEFT_COLUMN_W, NO_READING, PERCENT_COLUMN_W, levelColor, limitNumberColor, modIcon, numberCell, providerIcon, usageBar } from "./kit.js";
 
 const PANEL_BAR_W = 110;
 const FOLDED_BAR_W = 44;
 
 function cardRow(r, providerId, t) {
-  const numberWidth = r.unit === "credits" ? CREDITS_COLUMN_W : PERCENT_COLUMN_W;
+  const isCredits = r.unit === "credits";
+  const numberWidth = isCredits ? CREDITS_COLUMN_W : PERCENT_COLUMN_W;
+  const barWidth = isCredits ? CREDITS_BAR_W : PANEL_BAR_W;
   return v_flex().gap(3)
     .child(h_flex().id(`ul-row-${providerId}-${r.id}`).gap(8).items_center()
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(r.long))
-      .child(usageBar(PANEL_BAR_W, r.fill, null, levelColor(r.level, t), t))
+      .child(usageBar(barWidth, r.fill, null, levelColor(r.level, t), t))
       .child(numberCell(numberWidth, r.percent).text_color(limitNumberColor(r.level, r.percent, t)))
       .child(numberCell(LEFT_COLUMN_W, r.left).text_size(11).text_color(t.dim)))
     .when(r.detail !== "", (e) => e.child(div().text_size(11).text_color(t.dim).truncate().child(r.detail)));

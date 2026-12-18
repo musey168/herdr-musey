@@ -9,6 +9,7 @@ export const DIMMED = 0.55;
 export const LEFT_COLUMN_W = 66;
 export const PERCENT_COLUMN_W = 36;
 export const CREDITS_COLUMN_W = 96;
+export const CREDITS_BAR_W = 60;
 export const ICON_SIZE = 13;
 
 export const modIcon = (name) => `mods/${MOD}/icons/${name}.svg`;
