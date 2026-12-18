@@ -58,27 +58,25 @@ Herdr.app 内置官方 mod 的中文克隆。每个克隆只改用户可见文�
 ## 安装
 
 ```sh
-sh mods/musey-zh/install.sh                # 装 23 个克隆 + 复制布局
-herdr-app do layout.switch --name main-zh  # 切到中文布局
+sh mods/musey-zh/install.sh                  # 装到 ~/.config/herdr-app
+HERDR_APP_HOME=/tmp/herdr-verify-zh sh mods/musey-zh/install.sh   # 装到独立 home 验证
 ```
 
-安装脚本从它自己所在的位置算出仓库路径，所以在哪个 checkout 里跑，软链就指向哪个 checkout 的 `mods/musey-zh/`。
+安装方式有这几条硬规矩（2026-12-19 实测，captain 指令）：
 
-每个克隆装两个 id，都是**整个目录**软链：
-
-- `musey-zh-<id>`：新 id。官方 mod 目录被 app 升级重新解包时不受影响，`layouts/main-zh.json` 引用这些 id。
-- `<id>`：覆盖官方 id。这样 app 内部按 id 打开的浮层（`toast`、`prompt`、`confirm`、`peek`）也是中文；其它布局（`main`、`main-edited` 等）引用官方 id 时同样显示中文。
-
-必须是整目录软链，不能逐文件软链：Herdr 的 mod 加载器不许 mod 的相对 import（`./agents.js` 之类）
-解析到 app 目录之外，逐文件软链会报 `module './agents.js' resolves outside the application directory`，
-整个 mod 加载失败（2026-12-19 实测）。
-
-官方原目录不删除，安装脚本会把它移到 `~/.config/herdr-app/mods/.official-backup/`。
+1. **不占用官方 mod 的 id**：`~/.config/herdr-app/mods/<官方 id>/` 一个字节都不动。
+2. **汉化克隆一律用独立 id** `musey-zh-<官方 id>`，由 `layouts/main-zh.json` 接管。
+3. **用 `cp -R` 复制进 app home，不能软链到仓库目录**：Herdr 的 mod 加载器不接受解析到
+   app home 之外的模块，软链过去会报
+   `module './agents.js' resolves outside the application directory`，整个 mod 加载失败。
+4. 装完要重启 Herdr.app 才生效。
+5. 脚本不切布局、不改全局 `keys.json`、不动官方 mod。
 
 ## 布局与按键
 
 - `layouts/main-zh.json`：以官方 `main.json` 为底，只把 `content.mod` 换成 `musey-zh-*`，预览图路径同步换。
-  布局里**不带 colors 配色覆盖**，沿用 graphite 默认色板。切这个布局会改共享窗口，需要 captain 同意再切。
+  布局里**不带 colors 配色覆盖**，沿用 graphite 默认色板。
+  切这个布局会改共享窗口，需要 captain 点头再切；验证时用独立 home 实例，不要切全局布局。
 - `keys.json`：中文克隆的按键段（`global` 段），按需合并进 `~/.config/herdr-app/keys.json`。
 
 ## 重新同步（rebase）

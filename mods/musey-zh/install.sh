@@ -1,40 +1,37 @@
 #!/bin/sh
-# 把 mods/musey-zh 的克隆装进 Herdr.app 的 mod 目录。
+# 把 mods/musey-zh 的汉化克隆装进 Herdr.app 的 mod 目录。
 #
-# 每个克隆装两个 id，都是整个目录软链：
-#   musey-zh-<id>  新 id。官方 mod 目录被 app 升级重新解包时不受影响，
-#                  layouts/main-zh.json 引用这些 id。
-#   <id>           覆盖官方 id。app 内部按 id 打开的浮层（toast/prompt/confirm/peek）
-#                  因此也是中文，其它布局（main、main-edited 等）也显示中文。
+# 规则（captain 指令 + 实测）：
+#   1. 不占用官方 mod 的 id：官方 mods/<id>/ 一个字节都不动。
+#   2. 汉化克隆一律用独立 id musey-zh-<官方 id>，由 layouts/main-zh.json 接管。
+#   3. 必须用 cp -R 复制进 app home，不能软链到仓库目录：
+#      Herdr 的 mod 加载器不接受解析到 app home 之外的模块，
+#      软链过去会报 module './agents.js' resolves outside the application directory，整个 mod 加载失败。
+#   4. 装完要重启 Herdr.app 才生效。
+#   5. 本脚本不切布局、不改全局 keys.json、不改官方 mod。
 #
-# 必须是「整个目录」软链：Herdr 的 mod 加载器不许 mod 的相对 import（./agents.js 之类）
-# 解析到 app 目录之外，逐文件软链会被判成 "resolves outside the application directory"。
-#
-# 官方原目录不删除，安装脚本会把它移到 $BACKUP。
-# 用法：sh mods/musey-zh/install.sh [备份目录]
+# 用法：sh mods/musey-zh/install.sh [目标 HERDR_APP_HOME]
+#   默认装到 ~/.config/herdr-app；验证时用独立 home，例如：
+#   HERDR_APP_HOME=/tmp/herdr-verify-zh sh mods/musey-zh/install.sh
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 CLONES=$(cd "$HERE" && pwd)
-HOME_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-BACKUP="${1:-$HOME_DIR/mods/.official-backup}"
+HOME_DIR="${1:-${HERDR_APP_HOME:-$HOME/.config/herdr-app}}"
 
+mkdir -p "$HOME_DIR/mods" "$HOME_DIR/layouts"
+COUNT=0
 for dir in "$CLONES"/*/; do
   id=$(basename "$dir")
   [ "$id" = "layouts" ] && continue
   src=$(cd "$dir" && pwd)
-  for target in "$HOME_DIR/mods/musey-zh-$id" "$HOME_DIR/mods/$id"; do
-    if [ -L "$target" ]; then unlink "$target"; fi
-    if [ -e "$target" ]; then
-      mkdir -p "$BACKUP"
-      [ -e "$BACKUP/$id" ] && mv "$target" "$BACKUP/$id.$(date +%s)" || mv "$target" "$BACKUP/$id"
-    fi
-    ln -sfn "$src" "$target"
-  done
+  target="$HOME_DIR/mods/musey-zh-$id"
+  if [ -L "$target" ]; then unlink "$target"; fi
+  if [ -d "$target" ]; then find "$target" -mindepth 1 -delete; rmdir "$target"; fi
+  cp -R "$src" "$target"
+  COUNT=$((COUNT+1))
 done
 
 cp "$CLONES/layouts/main-zh.json" "$HOME_DIR/layouts/main-zh.json"
-COUNT=0
-for dir in "$CLONES"/*/; do [ "$(basename "$dir")" = "layouts" ] || COUNT=$((COUNT+1)); done
-echo "已安装：$COUNT 个克隆，官方原目录备份在 $BACKUP"
-echo "切换布局（可选，会改共享窗口）：herdr-app do layout.switch --name main-zh"
-echo "合并按键段（可选）：把 $CLONES/keys.json 里的 global 段并进 $HOME_DIR/keys.json"
+echo "已安装：$COUNT 个克隆到 $HOME_DIR/mods/musey-zh-*（官方 mod 未动）"
+echo "布局文件：$HOME_DIR/layouts/main-zh.json（脚本不切布局）"
+echo "下一步：重启 Herdr.app；要用中文界面就切到 main-zh 布局"
