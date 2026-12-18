@@ -74,7 +74,7 @@ herdr-app shot ~/Desktop/herdr-musey/docs/验收/musey-layout.png
 `musey` 布局切过去后应该看到：
 
 - 左侧栏是中文（空间 / 代理 / 本机 / 已完成 / 进行中），代理列表用 `musey-zh-agents`；
-- 窗口左下角是 MiniMax 额度条（5 小时 / 7 天两个窗口）；
+- 窗口左下角是 MiniMax 额度条（5 小时 / 7 天两个窗口 + Credits 积分剩余）；
 - 右侧面板停在「机器资源」，显示本机 CPU / 内存 / 磁盘；
 - 标签栏右侧有「机器资源」按钮，点一下回到该面板。
 

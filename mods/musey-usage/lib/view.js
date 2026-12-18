@@ -1,6 +1,6 @@
 // 来源：github.com/nozikov/herdr-usage-limits（MIT）mods/usage-limits/lib/view.js
 // 只保留「限额」读数：window.percent 是剩余百分比，越低越危险。
-import { timeLeft, level, ago } from "./format.js";
+import { timeLeft, level, ago, creditsNumber, UNAVAILABLE } from "./format.js";
 import { isShown, isFolded, effectivePrefs } from "./prefs.js";
 import { PROVIDERS } from "../providers/index.js";
 
@@ -17,8 +17,9 @@ const isStale = (reading, now) => now - reading.observedAt > STALE_AFTER_S;
 const shownReading = (st) => (st?.report?.status === "ok" ? st.report : st?.lastGood ?? null);
 
 export function segmentView(w, now, showResetTime = false) {
+  if (w.unit === "credits") return creditsSegment(w);
   if (passed(w, now)) {
-    return { id: w.id, short: w.short, text: NO_READING, brief: NO_READING, level: "ok", fill: 0, expired: true };
+    return { id: w.id, short: w.short, unit: w.unit, text: NO_READING, brief: NO_READING, level: "ok", fill: 0, expired: true };
   }
   const lv = level(w.percent);
   const timeToReset = w.resetsAt != null ? ` · ${timeLeft(w.resetsAt - now)}` : "";
@@ -26,6 +27,7 @@ export function segmentView(w, now, showResetTime = false) {
   return {
     id: w.id,
     short: w.short,
+    unit: w.unit,
     text: showResetTime ? `${w.percent}%${timeToReset}` : brief,
     brief,
     level: lv,
@@ -34,7 +36,32 @@ export function segmentView(w, now, showResetTime = false) {
   };
 }
 
+// 积分窗口：显示「剩余 / 总额」，读不到就写「数据不可用」，不显示假数字。
+function creditsSegment(w) {
+  if (w.available === false || w.value == null || w.limit == null) {
+    return { id: w.id, short: w.short, unit: "credits", text: UNAVAILABLE, brief: UNAVAILABLE, level: "ok", fill: 0, expired: false };
+  }
+  const text = `${creditsNumber(w.value)}/${creditsNumber(w.limit)}`;
+  const fill = Math.min(1, Math.max(0, w.value / w.limit));
+  return { id: w.id, short: w.short, unit: "credits", text, brief: text, level: level(w.percent), fill, expired: false };
+}
+
 function cardRow(w, now) {
+  if (w.unit === "credits") {
+    if (w.available === false || w.value == null || w.limit == null) {
+      return { id: w.id, long: w.long, percent: UNAVAILABLE, unit: "credits", level: "ok", fill: 0, left: "", detail: "积分账本读不到" };
+    }
+    return {
+      id: w.id,
+      long: w.long,
+      percent: `${creditsNumber(w.value)}/${creditsNumber(w.limit)}`,
+      unit: "credits",
+      level: level(w.percent),
+      fill: Math.min(1, Math.max(0, w.value / w.limit)),
+      left: w.resetsAt != null ? timeLeft(w.resetsAt - now) : "",
+      detail: "积分（credits）剩余 / 总额",
+    };
+  }
   if (passed(w, now)) {
     return { id: w.id, long: w.long, percent: NO_READING, level: "ok", fill: 0, left: "", detail: "已重置，等待新读数" };
   }
@@ -57,7 +84,8 @@ function closerToRunningOut(w, best, now) {
 }
 
 export function tightest(windows, now) {
-  return (windows ?? []).reduce((best, w) => (best == null || closerToRunningOut(w, best, now) ? w : best), null);
+  // 积分窗口的百分比是「剩余占比」，和额度窗口不同量纲，不参与「谁先用完」的比较。
+  return (windows ?? []).filter((w) => w.unit !== "credits").reduce((best, w) => (best == null || closerToRunningOut(w, best, now) ? w : best), null);
 }
 
 export function wanted(prefs, p) {
