@@ -21,3 +21,9 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/doma
 ## 开发流程
 
 每一次开发都走 firstmate（编排人力）+ mattpocock 技能（定方法）：会话开始跑 `fm-session-start.sh`，项目写操作交给船员 worktree，交付前过 code-review。见 `docs/agents/firstmate-workflow.md`。
+
+## 界面语言
+
+所有用户可见文案一律简体中文；技术专用术语保留英文不译：agent、worktree、branch、prompt、PR、issue、session、space、tab、pane、repo、commit、diff、token、provider。
+
+Herdr.app 自身的界面也要中文化：官方 mod 是 JS，克隆进本仓库改自己的副本（`mods/musey-zh/`），用布局接管，避免 app 升级把汉化冲掉。编译进 Rust 的 chrome（窗口按钮、应用菜单）无法汉化，接受英文。
