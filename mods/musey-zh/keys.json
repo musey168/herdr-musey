@@ -1,0 +1,6 @@
+{
+  "global": {
+    "cmd-shift-z": "mod.open:musey-zh-picker",
+    "cmd-shift-x": "mod.open:musey-zh-help"
+  }
+}
