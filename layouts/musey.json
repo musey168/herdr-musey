@@ -257,10 +257,7 @@
               },
               "min": 90,
               "content": {
-                "mod": "musey-zh-sheet-side",
-                "props": {
-                  "part": "spaces"
-                }
+                "mod": "ziheng-pinwheel-spaces"
               }
             },
             {
@@ -271,7 +268,7 @@
               },
               "min": 90,
               "content": {
-                "mod": "musey-zh-agents"
+                "mod": "ziheng-pinwheel-tasks"
               }
             }
           ]
@@ -280,12 +277,12 @@
           "id": "sidebar-footer",
           "type": "block",
           "size": {
-            "px": 32
+            "px": 69
           },
           "content": {
-            "mod": "musey-zh-sheet-side",
+            "mod": "ziheng-pinwheel-chrome",
             "props": {
-              "part": "foot"
+              "footer": true
             }
           }
         },
@@ -318,7 +315,7 @@
               "type": "block",
               "window_drag": true,
               "content": {
-                "mod": "musey-zh-sheet-tabs"
+                "mod": "musey-routing"
               },
               "size": {
                 "weight": 1
@@ -389,9 +386,9 @@
                       "lone": true,
                       "header": {
                         "content": {
-                          "mod": "musey-zh-sheet-pane"
+                          "mod": "ziheng-pinwheel-pane"
                         },
-                        "program_background": true,
+                        "program_background": false,
                         "height": 32
                       }
                     }
@@ -484,5 +481,6 @@
   "cloned_from": {
     "name": "main",
     "version": "0.1.21"
-  }
+  },
+  "toast": "ziheng-pinwheel-toast"
 }
