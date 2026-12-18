@@ -106,6 +106,17 @@ rm -f ~/.config/herdr-app/layouts/musey.json
 `keys.json.bak-<时间戳>` 覆盖回去。备份目录 `~/.config/herdr-app/musey-backups/` 留着不碍事，
 确认没问题后可以整个删掉。
 
+## 验收清单
+
+每个面板都要满足三条才算做完（captain 定的口径）：
+
+1. `herdr-app check <安装后的 mod 目录>` 通过；
+2. 真机跑起来并截图（截图与记录存本地 `docs/验收/`，按约定不入库）；
+3. 数据来自真实来源，不写死数值 —— 额度读 MiniMax 官方接口，机器资源读系统探测，路由读 magpie 的真实分组。
+
+界面另有一条：**所有用户可见文案简体中文**，技术术语（agent / worktree / branch / prompt / PR / issue /
+session / space / tab / pane / repo / commit / diff / token）保留英文。
+
 ## 已知限制
 
 - 改完 mod 要重启 Herdr.app，它不监听 mod 目录里的改动。
