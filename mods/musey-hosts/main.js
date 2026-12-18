@@ -28,7 +28,7 @@ export function problem(d) {
   if (!d) return null;
   if (d.offline) return "离线";
   if (d.error && !d.at) return "无法连接";
-  const full = [["disk", d.disk], ["memory", d.mem], ...(d.vols ?? []).map((v) => [v.name, v])]
+  const full = [["磁盘", d.disk], ["内存", d.mem], ...(d.vols ?? []).map((v) => [v.name, v])]
     .filter(([, v]) => v?.pct >= DANGER).map(([k]) => k);
   return full.length ? `${full.join(" 和 ")} 超过 ${DANGER}%` : null;
 }
