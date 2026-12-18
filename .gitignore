@@ -1,5 +1,11 @@
 # 本地验收证据：截图与记录不入远程仓库
 docs/验收/
 
-# 编译产物，不入库
+# gpui-shell 每次运行时重写的 mod 辅助文件（上游也忽略它们）
+mods/*/gpui-kit.d.ts
+mods/*/jsconfig.json
+
+# 现编出来的二进制不入库
+vendor/herdr-auto-title/herdr-auto-title
+vendor/herdr-auto-title/herdr-auto-title.exe
 vendor/herdr-automations/bin/
