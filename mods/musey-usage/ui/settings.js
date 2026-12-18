@@ -5,7 +5,7 @@ import { iconButton, providerIcon, rule } from "./kit.js";
 import { panelShell } from "./panel.js";
 import { settingsRows } from "../lib/settings.js";
 
-const DATA_NOTE = "数据来源：MiniMax 官方接口（token_plan/remains_percent，兜底 coding_plan/remains）。取不到就显示数据不可用，不显示假数字。";
+const DATA_NOTE = "数据来源：MiniMax 官方接口（token_plan/remains_percent，兜底 coding_plan/remains；积分走 credit/details）。取不到就显示数据不可用，不显示假数字。";
 
 function checkBox(on, t) {
   return div().size(13).rounded(3).border(1).border_color(on ? t.accent : t.input).bg(on ? t.accent : t.popover)

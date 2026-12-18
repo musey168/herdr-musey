@@ -3,6 +3,8 @@
 const HOT = 10;
 const WARN = 30;
 
+export const UNAVAILABLE = "数据不可用";
+
 export function timeLeft(sec) {
   const s = Math.max(0, Math.floor(sec));
   if (s < 60) return "不到 1 分钟";
@@ -18,6 +20,13 @@ export function level(percent) {
   if (percent <= HOT) return "hot";
   if (percent <= WARN) return "warn";
   return "ok";
+}
+
+// credits 数字：整数就写整数，小数最多两位（去掉多余的 0）。
+export function creditsNumber(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  return String(Math.round(n * 100) / 100);
 }
 
 export function ago(epoch, now) {
