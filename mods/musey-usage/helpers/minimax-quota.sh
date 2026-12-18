@@ -1,7 +1,7 @@
 #!/bin/sh
 # MiniMax 额度读取：只读本机已授权的 OAuth 凭据，直接打 MiniMax 官方接口。
 # 输出上游 usage-limits 能解析的形状（control_response / rate_limits.limits）。
-# percent 一律是「剩余」百分比。
+# percent 一律是「剩余」百分比；积分（Credits）走同一份输出里的 credits 字段。
 set -u
 
 AUTH_FILE="${MUSEY_MINIMAX_AUTH_FILE:-$HOME/.config/magpie/plugin-auth.json}"
@@ -9,6 +9,7 @@ PRIMARY_URL="https://www.minimaxi.com/backend/account/token_plan/remains_percent
 FALLBACK_URL="https://www.minimaxi.com/v1/api/openplatform/coding_plan/remains"
 PLAN_URL="https://www.minimaxi.com/v1/api/openplatform/charge/combo/cycle_audio_resource_package?biz_line=2&cycle_type=1&resource_package_type=7"
 CURL_TIMEOUT=20
+HELPER_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 fail() {
   printf '{"type":"control_response","response":{"subtype":"error","error":"%s"}}\n' "$1"
@@ -42,7 +43,12 @@ PRIMARY=$(fetch "$PRIMARY_URL")
 FALLBACK=$(fetch "$FALLBACK_URL")
 PLAN=$(fetch "$PLAN_URL")
 
-PRIMARY="$PRIMARY" FALLBACK="$FALLBACK" PLAN="$PLAN" python3 - <<'PY'
+# 积分账本：独立一条路，取不到只是没有积分这一项，不影响上面两个额度窗口。
+# MUSEY_MINIMAX_CREDITS_HOST 可以换积分接口的域名（逗号分隔，按顺序试）。
+CREDITS_JSON=$(python3 "$HELPER_DIR/minimax-credits.py" "$AUTH_FILE" "${MUSEY_MINIMAX_CREDITS_HOST:-}" 2>/dev/null) || CREDITS_JSON=""
+[ -n "$CREDITS_JSON" ] || CREDITS_JSON='{"ok":false,"error":"积分接口没有返回结果"}'
+
+PRIMARY="$PRIMARY" FALLBACK="$FALLBACK" PLAN="$PLAN" CREDITS_JSON="$CREDITS_JSON" python3 - <<'PY'
 import json, os, sys
 
 def load(raw):
@@ -86,6 +92,7 @@ def epoch(ms):
 primary = load(os.environ.get("PRIMARY"))
 fallback = load(os.environ.get("FALLBACK"))
 plan = load(os.environ.get("PLAN"))
+credits_raw = load(os.environ.get("CREDITS_JSON"))
 
 for name, body in (("primary", primary), ("fallback", fallback)):
     if body is None:
@@ -146,11 +153,29 @@ if isinstance(plan, dict):
         if isinstance(candidate, str) and candidate.strip():
             title = candidate.strip()
 
+# 积分：只有账本完整读到、并且有未过期批次，才算数；其余一律 null，面板显示数据不可用。
+credits = None
+if isinstance(credits_raw, dict) and credits_raw.get("ok") is True:
+    remaining = credits_raw.get("remaining")
+    limit = credits_raw.get("limit")
+    try:
+        remaining = float(remaining)
+        limit = float(limit)
+    except (TypeError, ValueError):
+        remaining = limit = None
+    if remaining is not None and limit is not None and limit > 0:
+        credits = {
+            "remaining": remaining,
+            "limit": limit,
+            "resets_at": credits_raw.get("resets_at"),
+        }
+
 print(json.dumps({"type": "control_response", "response": {
     "subtype": "success",
     "response": {
         "rate_limits": {"limits": limits},
         "subscription_type": title,
+        "credits": credits,
     },
 }}, ensure_ascii=False))
 PY
