@@ -4,6 +4,8 @@ docs/验收/
 # gpui-shell 每次运行时重写的 mod 辅助文件（上游也忽略它们）
 mods/*/gpui-kit.d.ts
 mods/*/jsconfig.json
+mods/*/*/gpui-kit.d.ts
+mods/*/*/jsconfig.json
 
 # 现编出来的二进制不入库
 vendor/herdr-auto-title/herdr-auto-title
