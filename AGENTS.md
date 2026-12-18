@@ -27,3 +27,7 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/doma
 所有用户可见文案一律简体中文；技术专用术语保留英文不译：agent、worktree、branch、prompt、PR、issue、session、space、tab、pane、repo、commit、diff、token、provider。
 
 Herdr.app 自身的界面也要中文化：官方 mod 是 JS，克隆进本仓库改自己的副本（`mods/musey-zh/`），用布局接管，避免 app 升级把汉化冲掉。编译进 Rust 的 chrome（窗口按钮、应用菜单）无法汉化，接受英文。
+
+## 合并授权
+
+captain 已授予常驻合并权：本仓库的 PR 由代理直接复核并合并（firstmate 项目注册为 `[direct-PR +yolo]`），无需再逐个请 captain 点头。合并前仍要自己复核 diff 与验收证据。
