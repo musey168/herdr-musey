@@ -50,6 +50,17 @@ mattpocock 技能包已装在 Codex 插件缓存里（`mattpocock-skills:1.3.2`�
 
 原则不变：能写成检查的写成检查（lint / 类型 / 测试），能核实的事实不靠记忆。
 
+## 已核实的事实（2026-12-19 实跑）
+
+| 事实 | 证据 |
+|---|---|
+| 两个 Go 组件都能本地编出来 | `go build ./cmd/...`（auto-title）→ 19.5 MB；`go build .`（automations）→ 7.3 MB，Go 1.27.5 darwin/arm64 |
+| auto-title 的 JS mod 只是壳 | 它下载并驱动 `~/Library/Application Support/herdr-auto-title/bin/herdr-auto-title` 这个 Go 二进制 |
+| automations 的 JS mod 也只是壳 | 全部动作走 `herdr-automations` CLI（daemon / launchd / cron） |
+| 官方的 mod 安装方式是软链 | `ln -s <repo>/mods/<id> ~/.config/herdr-app/mods/<id>`，再加 `layouts/*.json` 与 `keys.json` 段，最后 `herdr-app do layout.switch --name <layout>` |
+| Herdr 不监听软链目录内的改动 | 改完要重启 Herdr 或重建软链才生效 |
+| 船员并发上限 | `~/.config/firstmate/config/lane-capacity`：cap 5，min-avail-gb 2，min-disk-gb 20；`fm-capacity.sh` 实测 free_lanes=5 |
+
 ## 已知状态
 
 - `fm-bootstrap.sh` 会报 `FLEET_SYNC: herdr-musey: STUCK`，原因是仓库里有未提交的 `themes/` `scripts/` `docs/assets/` `docs/theme-contrast-2026-12-19.md`（另一条线的产物）。这些提交或忽略之前，firstmate 不会自动快进这个 clone；不影响其他能力。
