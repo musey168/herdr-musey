@@ -2,19 +2,37 @@
   "layout:musey": {
     "cmd-shift-f": {
       "command": "layout.select",
-      "args": { "stack": "panel-body", "child": "files" }
+      "args": {
+        "stack": "panel-body",
+        "child": "files"
+      }
     },
     "cmd-shift-g": {
       "command": "layout.select",
-      "args": { "stack": "panel-body", "child": "changes" }
+      "args": {
+        "stack": "panel-body",
+        "child": "changes"
+      }
     },
     "cmd-shift-h": {
       "command": "layout.select",
-      "args": { "stack": "panel-body", "child": "hostlight" }
+      "args": {
+        "stack": "panel-body",
+        "child": "hostlight"
+      }
     },
     "cmd-shift-a": {
       "command": "layout.select",
-      "args": { "stack": "panel-body", "child": "automations" }
+      "args": {
+        "stack": "panel-body",
+        "child": "automations"
+      }
+    },
+    "cmd-shift-r": {
+      "command": "mod.open",
+      "args": {
+        "name": "musey-routing"
+      }
     }
   }
 }
