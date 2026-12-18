@@ -64,16 +64,21 @@ herdr-app do layout.switch --name main-zh  # 切到中文布局
 
 安装脚本从它自己所在的位置算出仓库路径，所以在哪个 checkout 里跑，软链就指向哪个 checkout 的 `mods/musey-zh/`。
 
-每个克隆装两个 id：
+每个克隆装两个 id，都是**整个目录**软链：
 
 - `musey-zh-<id>`：新 id。官方 mod 目录被 app 升级重新解包时不受影响，`layouts/main-zh.json` 引用这些 id。
 - `<id>`：覆盖官方 id。这样 app 内部按 id 打开的浮层（`toast`、`prompt`、`confirm`、`peek`）也是中文；其它布局（`main`、`main-edited` 等）引用官方 id 时同样显示中文。
+
+必须是整目录软链，不能逐文件软链：Herdr 的 mod 加载器不许 mod 的相对 import（`./agents.js` 之类）
+解析到 app 目录之外，逐文件软链会报 `module './agents.js' resolves outside the application directory`，
+整个 mod 加载失败（2026-12-19 实测）。
 
 官方原目录不删除，安装脚本会把它移到 `~/.config/herdr-app/mods/.official-backup/`。
 
 ## 布局与按键
 
 - `layouts/main-zh.json`：以官方 `main.json` 为底，只把 `content.mod` 换成 `musey-zh-*`，预览图路径同步换。
+  布局里**不带 colors 配色覆盖**，沿用 graphite 默认色板。切这个布局会改共享窗口，需要 captain 同意再切。
 - `keys.json`：中文克隆的按键段（`global` 段），按需合并进 `~/.config/herdr-app/keys.json`。
 
 ## 重新同步（rebase）
