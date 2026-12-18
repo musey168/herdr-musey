@@ -14,6 +14,10 @@ Five canonical roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-fo
 
 Single-context layout: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
 
+## 工程铁律
+
+本项目的开发铁律全文见 `docs/engineering-rules.md`（A 真实性 / B 意图表达与文档纪律 / C 结构与熵 / D 性能 / E 交付与运维 / F 进度与地图 / G 拍板与自主决策 / H 参考项目复用）。它优先于本文件其它段落。
+
 ## 开发流程
 
 每一次开发都走 firstmate（编排人力）+ mattpocock 技能（定方法）：会话开始跑 `fm-session-start.sh`，项目写操作交给船员 worktree，交付前过 code-review。见 `docs/agents/firstmate-workflow.md`。
