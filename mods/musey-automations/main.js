@@ -3,15 +3,13 @@
 //
 // Automations: scheduled agent prompts (herdr-automations), as a side panel.
 //
-// 本地改动（captain 要求面板要能看见）：加了一个 `{ button: true }` 形态，
-// 在顶栏渲染一个「定时任务」按钮，点一下在右侧面板栈里切到本面板；其余逻辑与上游一致。
 // Everything goes through the herdr-automations CLI (`… --json`): this mod
 // never reads or writes automations.yaml or history.jsonl itself. The files
 // are watched only to know when to ask again.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { exec, hc, home, theme, terminals, spaces, run, notify, pickFolder, watchFolder, knownAgents, layout, props } from "herdr";
+import { exec, hc, home, theme, terminals, spaces, run, notify, pickFolder, watchFolder, knownAgents } from "herdr";
 
 const PRESETS = [
   ["每小时", "0 * * * *"],
@@ -59,20 +57,8 @@ function duration(sec) {
   return `${Math.floor(sec / 3600)} 小时 ${String(Math.round((sec % 3600) / 60)).padStart(2, "0")} 分`;
 }
 
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
 export default class Automations extends View {
   init(_props, cx) {
-    // 按钮形态：只画按钮，不跑 CLI（面板那一份实例才干活）。
-    this.isButton = props()?.button === true;
-    if (this.isButton) return;
     this.list = null; // `ls --json`
     this.runs = []; // `history --json`
     this.view = { kind: "list" }; // list | detail {name} | form {original}
@@ -233,25 +219,7 @@ export default class Automations extends View {
 
   // ---- render ----
 
-  // 顶栏按钮形态：与 hostlight 的按钮同一套路（layout.select + layout.show）。
-  renderButton(t) {
-    const root = layout();
-    const panel = find(root, "panel");
-    const body = find(root, "panel-body");
-    const on = panel && !panel.hidden && body?.active === "automations";
-    return h_flex().size_full().pr(10).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .child(h_flex().id("automations-button").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
-        .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
-        .hover((s) => s.bg(t.hover)).tooltip("定时任务")
-        .on_click(() => {
-          if (on) run("layout.hide", { id: "panel" });
-          else { run("layout.select", { stack: "panel-body", child: "automations" }); run("layout.show", { id: "panel" }); }
-        })
-        .child("定时任务"));
-  }
-
   render(cx) {
-    if (this.isButton) return this.renderButton(theme());
     const t = theme();
     const body = this.view.kind === "form" && this.form ? this.renderForm(t, cx)
       : this.view.kind === "detail" ? this.renderDetail(t, cx) : this.renderList(t, cx);

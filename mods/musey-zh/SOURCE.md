@@ -90,3 +90,5 @@ diff ~/.config/herdr-app/mods/<id>/main.js mods/musey-zh/<id>/main.js
 ```
 
 `mod.json` 里的 `cloned_from.app_version` 记录当时的上游版本，改动后同步更新。
+- `sheet-side/spaces.js`：去掉了上游「分支是 main/master 就不显示」的规则（captain 要求工作区里始终能看到分支）。
+- `agents/`：代理列表的状态图标换成 quiet 套件的风车（`pinwheel.svg` / `pinwheel-ready.svg` / `pinwheel-done.svg`，Apache-2.0，来自 Ally1212/herdr-quiet-focus 的 `pinwheel/mods/ziheng-pinwheel-tasks`）。

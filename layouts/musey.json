@@ -257,7 +257,10 @@
               },
               "min": 90,
               "content": {
-                "mod": "ziheng-pinwheel-spaces"
+                "mod": "musey-zh-sheet-side",
+                "props": {
+                  "part": "spaces"
+                }
               }
             },
             {
@@ -268,7 +271,7 @@
               },
               "min": 90,
               "content": {
-                "mod": "ziheng-pinwheel-tasks"
+                "mod": "musey-zh-agents"
               }
             }
           ]
@@ -280,9 +283,9 @@
             "px": 69
           },
           "content": {
-            "mod": "ziheng-pinwheel-chrome",
+            "mod": "musey-zh-sheet-side",
             "props": {
-              "footer": true
+              "part": "foot"
             }
           }
         },
@@ -304,47 +307,15 @@
       "resizable": false,
       "children": [
         {
-          "id": "top-row",
-          "type": "row",
-          "size": {
-            "px": 46
+          "id": "tabs",
+          "type": "block",
+          "window_drag": true,
+          "content": {
+            "mod": "musey-zh-sheet-tabs"
           },
-          "children": [
-            {
-              "id": "tabs",
-              "type": "block",
-              "window_drag": true,
-              "content": {
-                "mod": "musey-zh-sheet-tabs"
-              },
-              "size": {
-                "weight": 1
-              }
-            },
-            {
-              "id": "hostlight-button",
-              "type": "block",
-              "size": {
-                "px": 120
-              },
-              "content": {
-                "mod": "hostlight",
-                "props": {
-                  "button": true
-                }
-              }
-            },
-            {
-              "id": "automations-button",
-              "type": "block",
-              "content": {
-                "mod": "automations",
-                "props": {
-                  "button": true
-                }
-              }
-            }
-          ]
+          "size": {
+            "weight": 1
+          }
         },
         {
           "id": "work-body",
