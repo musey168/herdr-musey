@@ -315,7 +315,7 @@
               "type": "block",
               "window_drag": true,
               "content": {
-                "mod": "musey-routing"
+                "mod": "musey-zh-sheet-tabs"
               },
               "size": {
                 "weight": 1
@@ -329,6 +329,16 @@
               },
               "content": {
                 "mod": "hostlight",
+                "props": {
+                  "button": true
+                }
+              }
+            },
+            {
+              "id": "automations-button",
+              "type": "block",
+              "content": {
+                "mod": "automations",
                 "props": {
                   "button": true
                 }

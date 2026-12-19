@@ -44,20 +44,6 @@ install_mod "$REPO/mods/musey-hosts" hostlight
 install_mod "$REPO/mods/musey-auto-title" auto-title
 install_mod "$REPO/mods/musey-automations" automations
 
-# musey-routing：quiet 标签栏的副本 + 「路由」按钮（id 与代码里的 mods/musey-routing/* 一致）。
-# 只装 mod 需要的文件：*.js / *.svg / mod.json；仓库里的 install.sh 与 test/ 不进 app home。
-routing_target=$HOME_DIR/mods/musey-routing
-if [ -e "$routing_target" ] || [ -L "$routing_target" ]; then
-	backup=$BACKUP_DIR/musey-routing.bak-$STAMP
-	mv "$routing_target" "$backup"
-	echo "install: 备份旧的 musey-routing -> $backup"
-fi
-mkdir -p "$routing_target"
-cp "$REPO"/mods/musey-routing/*.js "$routing_target/"
-cp "$REPO"/mods/musey-routing/*.svg "$routing_target/"
-cp "$REPO/mods/musey-routing/mod.json" "$routing_target/"
-echo "install: mod musey-routing"
-
 for dir in "$REPO"/mods/musey-quiet/*/; do
 	[ -f "$dir/mod.json" ] || continue
 	install_mod "${dir%/}" "$(basename "${dir%/}")"
