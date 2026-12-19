@@ -54,7 +54,7 @@ HERDR_APP_HOME=/tmp/herdr-verify-layout herdr-app do layout.switch '{"name":"mus
 | `mods/musey-auto-title` | `auto-title` | JS mod 与 Go 侧都写死了这个 id（共享键、`mod.open` 名字） |
 | `mods/musey-automations` | `automations` | 与上游一致 |
 | `mods/musey-quiet/*` | 同名 | `ziheng-pinwheel-*` |
-| `mods/musey-routing` | 同名 | `musey-routing`（代码里写死 `mods/musey-routing/*` 路径） |
+| `mods/musey-usage` | `usage-limits` | 与上游一致 |
 | `mods/musey-zh/*` | `musey-zh-<id>` | 汉化克隆，与官方 id 错开 |
 
 这几个 id 都不是 Herdr 官方 mod 的 id，官方 `mods/<id>/` 一个字节都不动。
@@ -80,7 +80,7 @@ herdr-app shot ~/Desktop/herdr-musey/docs/验收/musey-layout.png
 | 左侧栏下半 | `ziheng-pinwheel-tasks` | 任务 / agent 列表，**风车动效在这里**（已完成 / 运行中 / 就绪） |
 | 左侧栏底部 | `ziheng-pinwheel-chrome` | 「设置」「添加机器」两行 |
 | 左下角 | `usage-limits` | MiniMax 额度条（5 小时 / 7 天两个窗口 + Credits 积分剩余） |
-| 顶部标签栏 | `musey-routing` | 标签页、**文件 / 变更 / 路由** 三个按钮（路由按钮打开 magpie 的 Routing 视图） |
+| 顶部标签栏 | `musey-zh-sheet-tabs` | 标签页 + 文件 / 变更 两个按钮 |
 | 右上角 | `hostlight` | 「机器资源」按钮，点一下右侧面板切到机器资源 |
 | 右侧面板 | `musey-zh-files` / `musey-zh-changes` / `hostlight` / `automations` | 文件 / 变更 / 机器资源 / 定时任务 |
 | 窗格标题 | `ziheng-pinwheel-pane` | 程序图标、目录、agent 状态 |
@@ -92,7 +92,6 @@ herdr-app shot ~/Desktop/herdr-musey/docs/验收/musey-layout.png
   但布局里的标签栏、侧栏、窗格标题改用 quiet 克隆；同一槽位只挂一个 mod，不会出现两组按钮。
 - 右侧面板的「机器资源」按钮是 `hostlight` 的 `button: true` 形态，不想要就删掉布局里的
   `hostlight-button` 那一格。
-- 路由视图是 `musey-routing` 浮层里的那一页，也可以用 `cmd-shift-r` 直接开。
 - 左下角额度条依赖 MiniMax 凭据，取不到就显示「数据不可用」，不影响其它面板。
 
 ## 键位（`layout:musey` 段）
@@ -103,7 +102,6 @@ herdr-app shot ~/Desktop/herdr-musey/docs/验收/musey-layout.png
 | `cmd-shift-g` | 右侧面板切到变更 |
 | `cmd-shift-h` | 右侧面板切到机器资源 |
 | `cmd-shift-a` | 右侧面板切到定时任务 |
-| `cmd-shift-r` | 打开路由视图（magpie 的 Routing） |
 
 ## 卸载
 
@@ -115,7 +113,6 @@ rm -rf ~/.config/herdr-app/mods/usage-limits \
        ~/.config/herdr-app/mods/automations \
        ~/.config/herdr-app/mods/musey-zh-* \
        ~/.config/herdr-app/mods/ziheng-pinwheel-* \
-       ~/.config/herdr-app/mods/musey-routing
 
 # 删掉布局与键位段
 rm -f ~/.config/herdr-app/layouts/musey.json
@@ -131,7 +128,7 @@ rm -f ~/.config/herdr-app/layouts/musey.json
 
 1. `herdr-app check <安装后的 mod 目录>` 通过；
 2. 真机跑起来并截图（截图与记录存本地 `docs/验收/`，按约定不入库）；
-3. 数据来自真实来源，不写死数值 —— 额度读 MiniMax 官方接口，机器资源读系统探测，路由读 magpie 的真实分组。
+3. 数据来自真实来源，不写死数值 —— 额度读 MiniMax 官方接口，机器资源读系统探测。
 
 界面另有一条：**所有用户可见文案简体中文**，技术术语（agent / worktree / branch / prompt / PR / issue /
 session / space / tab / pane / repo / commit / diff / token）保留英文。

@@ -27,12 +27,6 @@
         "stack": "panel-body",
         "child": "automations"
       }
-    },
-    "cmd-shift-r": {
-      "command": "mod.open",
-      "args": {
-        "name": "musey-routing"
-      }
     }
   }
 }

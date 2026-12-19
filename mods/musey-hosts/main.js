@@ -1,5 +1,6 @@
 // 来源：https://github.com/ecylmz/herdr-hostlight —— mods/hostlight/main.js
-// 本地只改用户可见文案；逻辑与上游一致。上游无 LICENSE 文件，captain 已拍板照搬。
+// 本地改动：只改用户可见文案；另把 workspace.panels 的列表加上 automations，
+// 否则标签栏只认得 files/changes/hostlight，定时任务面板选不到。上游无 LICENSE 文件，captain 已拍板照搬。
 //
 // CPU, memory, disk, uptime and GPU of every Herdr machine, read over herdr-core's own SSH.
 // Two copies: `{ button: true }` beside Files/Changes polls and shows a problem count;
@@ -38,7 +39,7 @@ export default class Hostlight extends View {
     this.button = props()?.button === true;
     if (!this.button || checking()) return;
     // The tabs mod remembers each space's open panel only among these.
-    setShared("workspace.panels", ["files", "changes", "hostlight"]);
+    setShared("workspace.panels", ["files", "changes", "hostlight", "automations"]);
     cx.timer.every(EVERY_MS, (cx) => this.refresh(cx));
     this.refresh(cx);
   }
