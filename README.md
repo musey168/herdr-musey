@@ -76,11 +76,11 @@ herdr-app shot ~/Desktop/herdr-musey/docs/验收/musey-layout.png
 
 | 位置 | 用什么 | 显示什么 |
 |---|---|---|
-| 左侧栏上半 | `ziheng-pinwheel-spaces` | 工作区列表，按机器分组（中文） |
-| 左侧栏下半 | `ziheng-pinwheel-tasks` | 任务 / agent 列表，**风车动效在这里**（已完成 / 运行中 / 就绪） |
-| 左侧栏底部 | `ziheng-pinwheel-chrome` | 「设置」「添加机器」两行 |
+| 左侧栏上半 | `musey-zh-sheet-side` | 官方新样式：搜索或运行 / 空间 / 本机（空间行右侧显示分支） |
+| 左侧栏下半 | `musey-zh-agents` | 代理列表，状态图标用 quiet 套件的**风车**（转圈的黄色风车 / 就绪 / 已完成三态） |
+| 左侧栏底部 | `musey-zh-sheet-side` | 「设置」「添加机器」两行 |
 | 左下角 | `usage-limits` | MiniMax 额度条（5 小时 / 7 天两个窗口 + Credits 积分剩余） |
-| 顶部标签栏 | `musey-zh-sheet-tabs` | 标签页 + 文件 / 变更 两个按钮 |
+| 顶部标签栏 | `musey-zh-sheet-tabs` | 标签页 + 右上角四个连排按钮：文件 / 变更 / 机器资源 / 定时任务 |
 | 右上角 | `hostlight` | 「机器资源」按钮，点一下右侧面板切到机器资源 |
 | 右侧面板 | `musey-zh-files` / `musey-zh-changes` / `hostlight` / `automations` | 文件 / 变更 / 机器资源 / 定时任务 |
 | 窗格标题 | `ziheng-pinwheel-pane` | 程序图标、目录、agent 状态 |
