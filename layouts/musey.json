@@ -457,19 +457,6 @@
           "children": []
         }
       ]
-    },
-    {
-      "id": "musey-takt",
-      "type": "block",
-      "size": {
-        "px": 354
-      },
-      "min": 260,
-      "max": 800,
-      "resizable": true,
-      "content": {
-        "mod": "musey-takt"
-      }
     }
   ],
   "cloned_from": {
