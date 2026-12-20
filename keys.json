@@ -27,6 +27,12 @@
         "stack": "panel-body",
         "child": "automations"
       }
+    },
+    "cmd-shift-t": {
+      "command": "layout.toggle",
+      "args": {
+        "id": "musey-takt"
+      }
     }
   }
 }

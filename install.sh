@@ -43,6 +43,7 @@ install_mod "$REPO/mods/musey-usage" usage-limits
 install_mod "$REPO/mods/musey-hosts" hostlight
 install_mod "$REPO/mods/musey-auto-title" auto-title
 install_mod "$REPO/mods/musey-automations" automations
+install_mod "$REPO/mods/musey-takt" musey-takt
 
 for dir in "$REPO"/mods/musey-quiet/*/; do
 	[ -f "$dir/mod.json" ] || continue
@@ -117,6 +118,13 @@ for line in kept:
 PY
 echo "install: 键位 $HOME_DIR/keys.json"
 
+# takt CLI：面板靠它出数据。没装就把命令给出来，脚本不替用户装外部软件。
+if command -v takt >/dev/null 2>&1; then
+	echo "install: takt CLI 已在（$(takt version 2>/dev/null | head -1)）"
+else
+	echo "install: 没找到 takt CLI，Takt 面板会报错。装法：brew install crmne/tap/takt" >&2
+fi
+
 # 两个 Go 组件：现编到 ~/.local/bin，二进制不入库。
 if command -v go >/dev/null 2>&1; then
 	mkdir -p "$BIN_DIR"
@@ -137,5 +145,6 @@ echo "  2. 在布局列表里切到 musey（脚本不替你切）"
 echo "  3. 验收：herdr-app check $HOME_DIR/mods/hostlight"
 echo "  4. 可选：定时任务常驻 -> herdr-automations service install"
 echo "  5. 可选：自动标题开机自启 -> herdr-auto-title desktop install"
+echo "  6. 可选：Takt 机队面板需要 takt CLI（brew install crmne/tap/takt）"
 
 exit $GO_STATUS
