@@ -1,0 +1,11 @@
+{
+  "title": "Takt 机队",
+  "place": "none",
+  "overlay": {"width": 360, "height": 170},
+  "size": 354,
+  "palette": [
+    { "title": "Takt 账号", "command": "pane.split", "args": { "direction": "right", "mod": "musey-takt", "props": { "view": "accounts" } }, "words": "usage switch limits 用量 切换 额度 账号" },
+    { "title": "Takt 机队", "command": "pane.split", "args": { "direction": "right", "mod": "musey-takt", "props": { "view": "fleet" } }, "words": "jobs machines queue 任务 机器 队列" },
+    { "title": "Takt 侧栏", "command": "mod.open", "args": { "name": "musey-takt" }, "words": "add toggle remove dock shared layout 侧栏 添加 切换" }
+  ]
+}

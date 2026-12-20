@@ -1,16 +1,16 @@
 # herdr-musey
 
-Herdr.app 的自用 mod 套件：汉化克隆 + 机器资源 + MiniMax 额度 + 定时任务 + 自动标题，
+Herdr.app 的自用 mod 套件：汉化克隆 + 机器资源 + MiniMax 额度 + 定时任务 + 自动标题 + Takt 机队，
 配一套统一布局 `musey` 和一键安装脚本。
 
 ## 目录
 
 | 路径 | 作用 |
 |---|---|
-| `layouts/musey.json` | 统一布局（以官方 `main` 为底，侧栏走汉化克隆，右面板挂机器资源，左下角是 MiniMax 额度条） |
+| `layouts/musey.json` | 统一布局（以官方 `main` 为底，侧栏走汉化克隆，右面板挂机器资源，最右一列是 Takt 机队，左下角是 MiniMax 额度条） |
 | `keys.json` | `layout:musey` 段的键位 |
 | `install.sh` | 一键安装：mod、布局、键位、两个 Go 组件 |
-| `mods/` | 各个 mod 的源文件（`musey-zh` 是官方 mod 的汉化克隆） |
+| `mods/` | 各个 mod 的源文件（`musey-zh` 是官方 mod 的汉化克隆，`musey-takt` 是 Takt 面板的汉化克隆） |
 | `vendor/` | 两个 Go 组件的源码（auto-title、automations），现编，二进制不入库 |
 
 ## 安装
@@ -29,6 +29,14 @@ sh install.sh
    仓库自带的 `layout:musey` 段直接覆盖，别人已有的 global 键位只补缺的、不覆盖。
 4. `go build` 现编两个 Go 组件到 `~/.local/bin/`：
    `vendor/herdr-auto-title` → `herdr-auto-title`，`vendor/herdr-automations` → `herdr-automations`。
+
+Takt 面板要数据，还得本机有 `takt` CLI（脚本不替用户装外部软件，缺了会提示）：
+
+```sh
+brew install crmne/tap/takt
+```
+
+注意 `brew install takt` 装到的是同名的另一个项目（音乐语言），Takt 走的是上游自己的 tap。
 
 脚本不切布局、不重启 Herdr.app、不动 Herdr 官方 mod。装完：
 
@@ -53,6 +61,7 @@ HERDR_APP_HOME=/tmp/herdr-verify-layout herdr-app do layout.switch '{"name":"mus
 | `mods/musey-hosts` | `hostlight` | mod 里写死了 `mods/hostlight/hosts.svg` |
 | `mods/musey-auto-title` | `auto-title` | JS mod 与 Go 侧都写死了这个 id（共享键、`mod.open` 名字） |
 | `mods/musey-automations` | `automations` | 与上游一致 |
+| `mods/musey-takt` | `musey-takt` | 图标路径、侧栏布局块 id 都写死了自己的名字（上游用 `takt`） |
 | `mods/musey-quiet/*` | 同名 | `ziheng-pinwheel-*` |
 | `mods/musey-usage` | `usage-limits` | 与上游一致 |
 | `mods/musey-zh/*` | `musey-zh-<id>` | 汉化克隆，与官方 id 错开 |
@@ -83,6 +92,7 @@ herdr-app shot ~/Desktop/herdr-musey/docs/验收/musey-layout.png
 | 顶部标签栏 | `musey-zh-sheet-tabs` | 标签页 + 右上角四个连排按钮：文件 / 变更 / 机器资源 / 定时任务 |
 | 右上角 | `hostlight` | 「机器资源」按钮，点一下右侧面板切到机器资源 |
 | 右侧面板 | `musey-zh-files` / `musey-zh-changes` / `hostlight` / `automations` | 文件 / 变更 / 机器资源 / 定时任务 |
+| 最右一列 | `musey-takt` | Takt 面板：两个页签「机队」「账号」。机队看多机任务队列，账号看 Claude Code / Codex 等账号的额度与切换 |
 | 窗格标题 | `ziheng-pinwheel-pane` | 程序图标、目录、agent 状态 |
 | 右下角浮出 | `ziheng-pinwheel-toast` | 通知条 |
 
@@ -102,6 +112,7 @@ herdr-app shot ~/Desktop/herdr-musey/docs/验收/musey-layout.png
 | `cmd-shift-g` | 右侧面板切到变更 |
 | `cmd-shift-h` | 右侧面板切到机器资源 |
 | `cmd-shift-a` | 右侧面板切到定时任务 |
+| `cmd-shift-t` | 显示 / 隐藏最右边的 Takt 面板 |
 
 ## 卸载
 
@@ -111,6 +122,7 @@ rm -rf ~/.config/herdr-app/mods/usage-limits \
        ~/.config/herdr-app/mods/hostlight \
        ~/.config/herdr-app/mods/auto-title \
        ~/.config/herdr-app/mods/automations \
+       ~/.config/herdr-app/mods/musey-takt \
        ~/.config/herdr-app/mods/musey-zh-* \
        ~/.config/herdr-app/mods/ziheng-pinwheel-* \
 
@@ -136,6 +148,10 @@ session / space / tab / pane / repo / commit / diff / token）保留英文。
 ## 已知限制
 
 - 改完 mod 要重启 Herdr.app，它不监听 mod 目录里的改动。
+- Takt 面板是 takt CLI 的壳：没装 `takt` 会显示「加载不了 …」；机队视图要有一台
+  跑着 coordinator 的机器（`takt` 的机队），单机会显示「coordinator unavailable」。
+- 面板里的任务名、机器名、等待原因等是 takt CLI 给的原文，上游就是英文，
+  本仓库只汉化面板自己的文案。
 - 额度条依赖 `~/.config/magpie/plugin-auth.json` 里的 MiniMax 凭据，取不到就显示「数据不可用」。
 - `herdr-auto-title` 的开机自启要另跑一次 `herdr-auto-title desktop install`；定时任务的调度器
   常驻要另跑一次 `herdr-automations service install`。安装脚本只编二进制，不动登录服务。
