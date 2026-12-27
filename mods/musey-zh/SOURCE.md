@@ -72,6 +72,6 @@ diff ~/.config/herdr-app/mods/<id>/main.js mods/musey-zh/<id>/main.js
 
 `mod.json` 里的 `cloned_from.app_version` 记录当时的上游版本，改动后同步更新。
 - `sheet-side/spaces.js`：去掉了上游「分支是 main/master 就不显示」的规则（captain 要求工作区里始终能看到分支）。
-- `sheet-side/`：左侧栏从「空间列表 + 代理列表」两块合成空间树——每个 space 行下面挂它的 agent（helper 仍按树线嵌套），space 行带折叠箭头和计数（● 需要你 / ▶ 进行中 / ✓ 已完成，单代理不重复计数），有需要你的 space 自动提到前面；agent 行从 `musey-zh-agents` 搬进同目录的 `tree.js`（状态、耗时、置顶、归档、已归档区），风车图标拷进 `sheet-side/`；布局里不再挂独立的 `agents` block。
+- `sheet-side/`：左侧栏从「空间列表 + 代理列表」两块合成一块——默认是 T3 Code Inbox 风的「收件箱」（`inbox.js`：卡片按注意力排、悬停置顶 / 收起，进行中 / 已收起架子跟着列表走，连不上的其他机器和已归档固定在侧栏最底部），标题右边的「空间」切到空间树（space 行下挂 agent，`tree.js` 的 helper 树、置顶区、计数）；agent 行从 `musey-zh-agents` 搬进同目录 `tree.js`，风车图标拷进 `sheet-side/`；布局里不再挂独立的 `agents` block。Inbox 的分段、状态和收起语义参考 `pingdotgg/t3code` 的 `Sidebar.tsx` / `threadList.ts`（MIT）。
 - `agents/`：代理列表的状态图标换成 quiet 套件的风车（`pinwheel.svg` / `pinwheel-ready.svg` / `pinwheel-done.svg`，Apache-2.0，来自 Ally1212/herdr-quiet-focus 的 `pinwheel/mods/ziheng-pinwheel-tasks`）。
 - `changes/`：面板头部加「Codex 审查」按钮，按当前 repo root 在新 tab 跑 `codex --no-daemon review --uncommitted`；tab.new 带当前 space 的 id，远程机器的 tab 跟着 space 的 machine 走（参数拼装在 `lib/review.js`）。
