@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_EXEC_TIMEOUT, MAX_EXEC_TIMEOUT, MAX_MESSAGE_CHARS,
-  execArgs, execTimeout, parseExecEvents, queueArgs, shortThreadId, stderrSummary, textSummary, validThreadId,
+  execArgs, execTimeout, parseExecEvents, parseThreadsResult, queueArgs, recentThreads, shortThreadId, stderrSummary, textSummary, validThreadId,
 } from "./codex.js";
 
 const THREAD = "019a2c1e-7b3d-7f10-8a5c-2d1e9f0a3b4c";
@@ -136,4 +136,32 @@ test("textSummary / stderrSummary 压成一行并截断", () => {
   assert.equal(stderrSummary("", "  only stdout\n"), "only stdout");
   assert.equal(stderrSummary("y".repeat(301)), `${"y".repeat(300)}…`);
   assert.equal(stderrSummary("", ""), "");
+});
+
+test("recentThreads 只留有 UUID 的会话，按最近更新排序并清理名称", () => {
+  const data = {
+    threads: [
+      { id: THREAD, name: "  旧的\n会话  ", cwd: " /tmp/a ", updatedAt: 10 },
+      { id: "not-a-uuid", name: "坏", cwd: "", updatedAt: 99 },
+      { id: "019a2c1e-7b3d-7f10-8a5c-2d1e9f0a3b4d", name: "", updatedAt: 20 },
+      null,
+    ],
+  };
+  assert.deepEqual(recentThreads(data), [
+    { id: "019a2c1e-7b3d-7f10-8a5c-2d1e9f0a3b4d", name: "", cwd: "", updatedAt: 20 },
+    { id: THREAD, name: "旧的 会话", cwd: "/tmp/a", updatedAt: 10 },
+  ]);
+  assert.equal(recentThreads(data, 1).length, 1);
+  assert.deepEqual(recentThreads(null), []);
+});
+
+test("parseThreadsResult 解析脚本的 JSON，并区分读不到和没有会话", () => {
+  const ok = parseThreadsResult({ code: 0, stdout: JSON.stringify({ threads: [{ id: THREAD, name: "会话", updatedAt: 5 }] }) });
+  assert.equal(ok.error, null);
+  assert.equal(ok.threads[0].name, "会话");
+  assert.deepEqual(parseThreadsResult({ code: 0, stdout: JSON.stringify({ threads: [] }) }), { threads: [], error: "no Codex sessions found" });
+  assert.deepEqual(parseThreadsResult({ code: 0, stdout: JSON.stringify({ threads: [], error: "x" }) }), { threads: [], error: "couldn't read Codex sessions" });
+  assert.equal(parseThreadsResult({ code: 1, stdout: "" }).error, "couldn't read Codex sessions");
+  assert.equal(parseThreadsResult({ code: 0, stdout: "not json" }).error, "couldn't read Codex sessions");
+  assert.equal(parseThreadsResult(new Error("boom")).error, "couldn't read Codex sessions");
 });

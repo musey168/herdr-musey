@@ -4,11 +4,12 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { hc, run, theme, settings, checking, setShared, spaces, pickFolder, props, appHome, home, knownAgents } from "herdr";
+import { hc, run, theme, settings, checking, setShared, spaces, pickFolder, props, appHome, home, knownAgents, exec } from "herdr";
 import { load, tick, start, state, busy, running, setPaused, check, save, remove, roundsOf, historyDays, historyDay, current, setOverride, tidy, checkoutPath, drawing, shared, terminals } from "./engine.js";
 import { describe, next, nextN, parse, keepDays, fold } from "./schedule.js";
 import { say, LANGUAGES } from "./i18n.js";
 import { scriptPrompt, editPrompt } from "./prompt.js";
+import { parseThreadsResult, shortThreadId, validThreadId } from "./codex.js";
 
 const TICK = 5_000;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -150,6 +151,8 @@ export default class Scheduler extends View {
       repo: input(w.worktree?.repo, "~/code/my-repo"), ref: input(w.worktree?.commit ?? w.worktree?.branch, "origin/main"),
       agent: input((r.agent ?? []).join(" "), "claude --model haiku"),
       prompt: TextareaState.new({ placeholder: L("What the agent is told on every run"), value: r.prompt ?? "" }),
+      target: r.thread ? "thread" : "agent", threadId: r.thread?.id ?? "", threadName: r.thread?.name ?? "",
+      threads: null, threadsError: null,
     };
     this.form.prompt.set_auto_grow(4, 12);
     this.form.prompt.on("change", (_e, cx) => cx.notify());
@@ -171,6 +174,23 @@ export default class Scheduler extends View {
       }
       cx.notify();
     });
+    // The Codex sessions the prompt can be queued to: musey-codex's script asks the app-server.
+    if (!f.code) cx.spawn(async (cx) => {
+      let parsed;
+      try {
+        const script = `${appHome()}/mods/musey-codex/lib/codex_sessions.py`;
+        const args = ["-u", script, "--app-home", appHome(), "--targets-json", "[]"];
+        parsed = parseThreadsResult(await exec("python3", args, { timeout: 15000 }));
+      } catch (e) {
+        parsed = parseThreadsResult(e);
+      }
+      const threads = parsed.threads;
+      if (f.threadId && !threads.some((thread) => thread.id === f.threadId))
+        threads.unshift({ id: f.threadId, name: f.threadName, cwd: "", updatedAt: 0 });
+      f.threads = threads;
+      f.threadsError = parsed.error && parsed.error !== "no Codex sessions found" ? L(parsed.error) : null;
+      cx.notify();
+    });
   }
 
   // The picked agent's command with the model, written into the command field (which is what is saved).
@@ -187,6 +207,14 @@ export default class Scheduler extends View {
       : f.repeat === "days" ? { days: [...f.days].sort(), at: time } : { [f.repeat]: time };
     const keep = v(f.keep) ? { keepHistory: v(f.keep) } : {};
     if (f.code) return { about: v(f.about), schedule, ...keep };
+    if (f.target === "thread") return {
+      ...(v(f.about) ? { about: v(f.about) } : {}),
+      schedule,
+      ...(v(f.catchUp) ? { catchUp: v(f.catchUp) } : {}),
+      ...keep,
+      thread: { id: f.threadId, ...(f.threadName ? { name: f.threadName } : {}) },
+      prompt: f.prompt.value(),
+    };
     return {
       ...(v(f.about) ? { about: v(f.about) } : {}),
       schedule,
@@ -206,6 +234,10 @@ export default class Scheduler extends View {
     const f = this.form, bot = this.entry();
     if (f.code) { try { parse(bot.schedule); if (bot.keepHistory) keepDays(bot.keepHistory); return null; } catch (e) { return L(String(e.message ?? e)); } }
     if (!f.name.value().trim()) return L("name is missing");
+    if (f.target === "thread") {
+      if (!f.threadId) return L("pick a Codex session");
+      if (!validThreadId(f.threadId)) return L("pick a valid Codex session");
+    }
     if (f.place === "space" && !f.space) return L("pick a space");
     if (f.place === "worktree" && !bot.where.worktree[f.rev]) return L("{0} is missing", f.rev);
     try { check(bot); } catch (e) { return L(String(e.message ?? e)); }
@@ -393,47 +425,67 @@ export default class Scheduler extends View {
         .when(soon.length > 0, (el) => el.child(h_flex().gap(6).items_center()
           .child(div().text_size(10.5).text_color(t.dim).child(L("Next three runs")))
           .children(soon.map((at) => div().px(6).py(2).rounded(5).bg(bg).text_size(11).text_color(t.muted).child(stamp(at))))))
-        .when(!f.code, (el) => el.child(h_flex().gap(10)
+        .when(!f.code && f.target !== "thread", (el) => el.child(h_flex().gap(10)
           .child(div().w(104).child(field("Timeout", input("f-timeout", f.timeout))))
           .child(div().flex_1().child(hint("End a run that is still going after this long.")))))
         .child(div().w(104).child(field("Keep history", input("f-keep", f.keep)))))
       .when(!f.code, (el) => el.child(card(3, "Who and where")
-        .child(v_flex().gap(6).child(label("Agent"))
-          .when(Boolean(f.agents?.length), (e) => e.child(h_flex().flex_wrap().gap(6).children(f.agents.map((a) => {
-            const on = !f.custom && a.key === f.pick;
-            return h_flex().id(`f-agent-${a.key}`).h(28).px(9).gap(6).items_center().rounded(7).text_size(12).cursor_pointer()
-              .bg(on ? t.selected : bg).text_color(on ? t.foreground : t.muted)
-              .border_1().border_color(on ? t.accent : t.border).hover((st) => st.bg(t.hover))
-              .on_click((_e, cx) => { f.pick = a.key; f.custom = false; this.compose(); cx.notify(); })
-              .when(Boolean(a.icon), (x) => x.child(a.tint ? svg(a.icon).size(14) : image(a.icon).w(14).h(14)))
-              .child(a.name);
-          }))))
-          // A picked agent: its model, and the command that comes of it as text, with a pencil to take
-          // the command over. A command of the person's own: the field itself.
-          .when(!f.custom, (e) => e
-            .child(h_flex().gap(8).items_center().child(label("Model")).child(div().w(150).child(input("f-model", f.model))))
-            .child(h_flex().gap(6).items_center()
-              .child(div().flex_1().min_w(0).truncate().font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted).child(f.agent.value()))
-              .child(div().id("f-agent-edit").size(22).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
-                .text_color(t.dim).hover((st) => st.bg(t.hover).text_color(t.foreground)).tooltip(L("Edit the command"))
-                .on_click((_e, cx) => { f.custom = true; cx.notify(); }).child(svg("mods/herdr-scheduler/pencil.svg").size(12)))))
-          .when(Boolean(f.custom), (e) => e.child(input("f-agent", f.agent))))
-        .child(v_flex().gap(6).child(label("Where"))
-          .child(this.pills("f-place", named(PLACES), f.place, t, (v) => { f.place = v; }, bg))
-          // Each place in a sentence, then its own fields.
-          .child(hint({ background: "No tab: the agent runs out of sight, and you read the run in this schedule's history.",
-            space: "A new tab in the space you pick.",
-            worktree: "A separate copy of the repository in its own space, so the agent never touches your working folder." }[f.place]))
-          .when(f.place === "background", (e) => e.child(field("Folder", folder("f-cwd", f.cwd, L("Run here")))))
-          .when(f.place === "space", (e) => e.child(this.pills("f-space", spaces().filter((s) => !s.machine).map((s) => [s.name, s.name]), f.space, t, (v) => { f.space = v; }, bg)))
-          .when(f.place === "worktree", (e) => e
-            .child(field("Repository", folder("f-repo", f.repo, L("This repository"))))
-            .child(field("Code to start from", this.pills("f-rev", named([["commit", "Latest every run"], ["branch", "Keep a branch"]]), f.rev, t, (v) => { f.rev = v; }, bg)))
-            .child(hint(f.rev === "commit" ? "Before every run it fetches and checks out what you name here, so each run starts from the newest code. Nothing is committed to it."
-              : "The branch is made once from the repository's current code, then left as the agent leaves it: its commits stay for the next run."))
-            .child(field(f.rev === "commit" ? "Branch or commit to check out" : "Branch name", input("f-ref", f.ref)))
-            .when(Boolean(f.repo.value().trim()), (x) => x.child(div().truncate().font_family(settings().font_family ?? "JetBrains Mono").text_size(10.5).text_color(t.dim)
-              .child(checkoutPath(f.repo.value().trim(), f.folder ?? f.original ?? f.name.value().trim()))))))))
+        .child(v_flex().gap(6).child(label("Target"))
+          .child(this.pills("f-target", named([["agent", "New agent"], ["thread", "Existing Codex session"]]), f.target, t, (v) => { f.target = v; }, bg)))
+        .when(f.target === "thread", (e) => e
+          .child(v_flex().gap(6).child(label("Codex session"))
+            .child(hint("The prompt is queued to this session with codex queue. No new agent or tab."))
+            .when(f.threads == null, (x) => x.child(div().text_size(11.5).text_color(t.dim).child(L("Loading…"))))
+            .when(Boolean(f.threadsError), (x) => x.child(div().text_size(11.5).text_color(t.ansi1).child(f.threadsError)))
+            .when(Array.isArray(f.threads) && f.threads.length === 0 && !f.threadsError, (x) => x.child(div().text_size(11.5).text_color(t.dim).child(L("No Codex sessions found."))))
+            .when(Array.isArray(f.threads) && f.threads.length > 0, (x) => x.child(v_flex().gap(3).max_h(180).overflow_y_scrollbar()
+              .children(f.threads.map((thread) => {
+                const on = thread.id === f.threadId;
+                return v_flex().id(`f-thread-${thread.id}`).gap(1).px(8).py(5).rounded(6).cursor_pointer()
+                  .bg(on ? t.selected : bg).border_1().border_color(on ? t.accent : t.border).hover((s) => s.bg(t.hover))
+                  .on_click((_e, cx) => { f.threadId = thread.id; f.threadName = thread.name ?? ""; f.problem = null; cx.notify(); })
+                  .child(h_flex().gap(6).items_center()
+                    .child(div().flex_1().min_w(0).truncate().text_size(11.5).child(thread.name || L("Untitled session")))
+                    .child(div().flex_none().text_size(10).text_color(t.dim).child(shortThreadId(thread.id))))
+                  .child(div().min_w(0).truncate().text_size(10).text_color(t.dim).child(thread.cwd || L("unknown folder")));
+              }))))))
+        .when(f.target === "agent", (e) => e
+          .child(v_flex().gap(6).child(label("Agent"))
+            .when(Boolean(f.agents?.length), (el2) => el2.child(h_flex().flex_wrap().gap(6).children(f.agents.map((a) => {
+              const on = !f.custom && a.key === f.pick;
+              return h_flex().id(`f-agent-${a.key}`).h(28).px(9).gap(6).items_center().rounded(7).text_size(12).cursor_pointer()
+                .bg(on ? t.selected : bg).text_color(on ? t.foreground : t.muted)
+                .border_1().border_color(on ? t.accent : t.border).hover((st) => st.bg(t.hover))
+                .on_click((_e, cx) => { f.pick = a.key; f.custom = false; this.compose(); cx.notify(); })
+                .when(Boolean(a.icon), (x) => x.child(a.tint ? svg(a.icon).size(14) : image(a.icon).w(14).h(14)))
+                .child(a.name);
+            }))))
+            // A picked agent: its model, and the command that comes of it as text, with a pencil to take
+            // the command over. A command of the person's own: the field itself.
+            .when(!f.custom, (el2) => el2
+              .child(h_flex().gap(8).items_center().child(label("Model")).child(div().w(150).child(input("f-model", f.model))))
+              .child(h_flex().gap(6).items_center()
+                .child(div().flex_1().min_w(0).truncate().font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted).child(f.agent.value()))
+                .child(div().id("f-agent-edit").size(22).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
+                  .text_color(t.dim).hover((st) => st.bg(t.hover).text_color(t.foreground)).tooltip(L("Edit the command"))
+                  .on_click((_e, cx) => { f.custom = true; cx.notify(); }).child(svg("mods/herdr-scheduler/pencil.svg").size(12)))))
+            .when(Boolean(f.custom), (el2) => el2.child(input("f-agent", f.agent))))
+          .child(v_flex().gap(6).child(label("Where"))
+            .child(this.pills("f-place", named(PLACES), f.place, t, (v) => { f.place = v; }, bg))
+            // Each place in a sentence, then its own fields.
+            .child(hint({ background: "No tab: the agent runs out of sight, and you read the run in this schedule's history.",
+              space: "A new tab in the space you pick.",
+              worktree: "A separate copy of the repository in its own space, so the agent never touches your working folder." }[f.place]))
+            .when(f.place === "background", (el2) => el2.child(field("Folder", folder("f-cwd", f.cwd, L("Run here")))))
+            .when(f.place === "space", (el2) => el2.child(this.pills("f-space", spaces().filter((s) => !s.machine).map((s) => [s.name, s.name]), f.space, t, (v) => { f.space = v; }, bg)))
+            .when(f.place === "worktree", (el2) => el2
+              .child(field("Repository", folder("f-repo", f.repo, L("This repository"))))
+              .child(field("Code to start from", this.pills("f-rev", named([["commit", "Latest every run"], ["branch", "Keep a branch"]]), f.rev, t, (v) => { f.rev = v; }, bg)))
+              .child(hint(f.rev === "commit" ? "Before every run it fetches and checks out what you name here, so each run starts from the newest code. Nothing is committed to it."
+                : "The branch is made once from the repository's current code, then left as the agent leaves it: its commits stay for the next run."))
+              .child(field(f.rev === "commit" ? "Branch or commit to check out" : "Branch name", input("f-ref", f.ref)))
+              .when(Boolean(f.repo.value().trim()), (x) => x.child(div().truncate().font_family(settings().font_family ?? "JetBrains Mono").text_size(10.5).text_color(t.dim)
+                .child(checkoutPath(f.repo.value().trim(), f.folder ?? f.original ?? f.name.value().trim())))))))))
       // A script's code isn't the form's to change: an agent does it, after asking what to change.
       .when(f.code, (el) => el.child(this.askCard(t, f.ask, "f-ask",
         editPrompt(`${appHome()}/mods/herdr-scheduler`.replace(home(), "~"), f.original, promptLanguage()),
@@ -560,7 +612,9 @@ export default class Scheduler extends View {
     const last = this.runs(b.name)[0], s = last && state(last);
     const at = !b.error && next(b.schedule, Date.now()), mono = settings().font_family ?? "JetBrains Mono";
     const wrong = b.error ?? ((s === "failed" || s === "skipped") && last.note);
-    const meta = wrong ? L(wrong) : L(describe(b.schedule)), paused = Boolean((shared("scheduler.paused") ?? {})[b.name]);
+    const plan = L(describe(b.schedule));
+    const meta = wrong ? L(wrong) : b.thread ? `${plan} · ${L("session {0}", shortThreadId(b.thread.id))}` : plan;
+    const paused = Boolean((shared("scheduler.paused") ?? {})[b.name]);
     return h_flex().id(`bot-${b.name}`).mx(8).pl(10).pr(8).py(7).gap(10).items_center().rounded(8).cursor_pointer()
       .border_l(2).border_color(word ? color : t.background).when(Boolean(word), (el) => el.bg(t.raised)).hover((st) => st.bg(t.hover))
       .on_hover((on, cx) => { if (on) this.hovered = b.name; else if (this.hovered === b.name) this.hovered = null; cx.notify(); })
@@ -616,7 +670,7 @@ export default class Scheduler extends View {
       .child(box().child(h_flex().gap(2).items_center().child(cap("Needs attention")).child(div().flex_1()).children(manage))
         .child(div().text_size(12).text_color(t.ansi1).child(L(b.error))));
     const paused = Boolean((shared("scheduler.paused") ?? {})[b.name]), [word, color] = this.status(b, t);
-    const w = b.where ?? {}, place = w.background ? L("background, {0}", w.cwd ?? "~") : w.space != null ? L("space {0}", w.space)
+    const w = b.where ?? {}, place = b.thread ? L("Existing Codex session") : w.background ? L("background, {0}", w.cwd ?? "~") : w.space != null ? L("space {0}", w.space)
       : w.worktree && L("worktree {0} of {1}", w.worktree.name ?? b.name, w.worktree.repo);
     const kv = (k, v) => h_flex().gap(8).text_size(12).child(div().w(64).flex_none().text_color(t.dim).child(L(k))).child(div().flex_1().min_w(0).truncate().child(v));
     const round = b.code && this.checked(b);
@@ -651,8 +705,12 @@ export default class Scheduler extends View {
           .child(kv("Checked", round ? round.join(": ") : L("not since the last reload")))
         : box().child(cap("Prompt"))
           .child(div().p(8).rounded(7).bg(t.background).text_size(12).text_color(t.muted).child(b.prompt))
-          .child(kv("Agent", b.agent.join(" ")))
-          .child(kv("Where", place)))
+          .when(Boolean(b.thread), (el) => el
+            .child(kv("Session", `${b.thread.name || L("Untitled session")} · ${shortThreadId(b.thread.id)}`))
+            .child(kv("Target", place)))
+          .when(!b.thread, (el) => el
+            .child(kv("Agent", (b.agent ?? []).join(" ")))
+            .child(kv("Where", place))))
       // How its runs went: the last ones as a strip (newest at the right), then each run and round,
       // how long they are kept, and the way to the older ones.
       .child(box()
