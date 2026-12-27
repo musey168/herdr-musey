@@ -8,9 +8,10 @@
 | --- | --- | --- |
 | `config.toml.tmpl` | `~/.codex/config.toml` | 全局配置模板，`{{CODEX_HOME}}` 渲染成本机路径 |
 | `AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | 全局规则，`{{HOME}}` 渲染成本机 home |
-| `hooks.json.tmpl` | `~/.codex/hooks.json` | SessionStart / Stop 两个 hook |
+| `hooks.json.tmpl` | `~/.codex/hooks.json` | SessionStart / Stop / PermissionRequest / Interrupt / SessionEnd / PostToolUse(update_plan) / PostModelRequest 的 hook |
 | `hooks/session-start-context.js` | `~/.codex/scripts/session-start-context.js` | 开工时读项目现状文件 |
 | `hooks/stop-plan-guard.js` | `~/.codex/scripts/stop-plan-guard.js` | 计划没做完时拦一次 Stop |
+| `hooks/event-bridge.js` | `~/.codex/scripts/event-bridge.js` | 把 hook 事件追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl` |
 | `scripts/sync-herdr-skills.sh` | `~/.codex/scripts/sync-herdr-skills.sh` | 从 herdr-core / herdr-app 官方仓库同步 SKILL.md |
 | `skills/scope-guard/SKILL.md` | `~/.codex/skills/scope-guard/SKILL.md` | 边界守卫 skill |
 | `models/bailian-models.json` | `~/.codex/bailian-models.json` | 百炼模型目录（含各模型 base_instructions 与压缩阈值） |

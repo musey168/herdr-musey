@@ -18,6 +18,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
 | `mods/musey-todo/` | 待办：自然语言添加、优先级、标签、子任务、重复、搜索，还能开个 tab 交给 agent 做 |
 | `mods/musey-archive/` | 会话归档：记录目录、命令和会话 id，关掉终端，之后恢复并 resume |
+| `mods/musey-hooks/` | Codex hooks 事件：消费 `data/musey-hooks/events.jsonl`，发通知并更新 `hooks.*` 共享状态 |
 | `mods/musey-auto-title/` | 终端标签自动改名；Go 源码在 `vendor/herdr-auto-title/`，安装时现编 |
 | `mods/musey-quiet/` | 窗格标题和通知条的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
@@ -74,6 +75,13 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 - 会丢的：终端 scrollback、标签内的分屏、归档时正在跑的非 agent 进程、agent 半截的输入。
   会话历史本身不丢（agent 自己存着）。
 - 记录在 `~/.config/herdr-app/shared.json` 的 `musey.archive` 键里。
+
+## Codex hooks
+
+`codex/hooks/` 把 Codex 的 `SessionStart / Stop / PermissionRequest / Interrupt / SessionEnd / PostToolUse(update_plan) / PostModelRequest`
+事件追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（权限 0600）。`mods/musey-hooks` 常驻监听这个文件：
+本轮完成 / 需要确认 / 被中断时发通知（终端已聚焦或 Herdr 已提醒时不重复），并把 session、逐请求 token 用量和
+`update_plan` 计划写到 `hooks.sessions` / `hooks.usage` / `hooks.plan`。改过 `hooks.json` 要在 Codex 的 `/hooks` 里重新信任。
 
 ## 安装
 
