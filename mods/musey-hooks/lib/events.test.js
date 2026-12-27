@@ -312,6 +312,15 @@ test("notificationFor: 只有 Stop / PermissionRequest / Interrupt / PostCompact
   assert.equal(notificationFor({ event: "UserPromptSubmit", ts: now }, null, now), null);
   assert.equal(notificationFor({ event: "SubagentStop", ts: now }, null, now), null);
   assert.equal(notificationFor({ event: "PostToolUse", ts: now }, null, now), null);
+  // 有 agent 时标题带上 space 名，一眼知道是谁。
+  assert.equal(
+    notificationFor(stop, { focused: false, status: "working", space_name: "musey-workbench" }, now).title,
+    "Codex 本轮完成 · musey-workbench",
+  );
+  assert.equal(
+    notificationFor(stop, { focused: false, status: "working", space_name: "  " }, now).title,
+    "Codex 本轮完成",
+  );
 });
 
 test("notificationFor: 避开聚焦中 / OSC 7501 已提醒 / 续跑 / 旧事件", () => {

@@ -1,11 +1,14 @@
-// 审批收件箱：Codex 的 PermissionRequest hook 把待审批请求写进 data/musey-approvals/pending/，
-// 这里列出来让你点「允许 / 拒绝」，决定写 to decisions/<id>.json，hook 读到就回给 Codex。
-// 等不到回复（hook 默认等 120 秒）就自己删 pending，退回 Codex 自己的确认框。
-// 当前是 YOLO（approval_policy = never）时 Codex 从不请求审批，这里会一直空着。
+// 待答收件箱：两件事放在一个面板里——
+//   1. 提问：Codex 一个 turn 以纯文本提问结束时（hooks.sessions 里 last_event 是 Stop），
+//      做成卡片，输入答案用 `hc send` 发回那个终端（抄了 herdr-agent-ask 的思路，见 SOURCE.md）。
+//   2. 审批：Codex 的 PermissionRequest hook 把待审批请求写进 data/musey-approvals/pending/，
+//      点「允许 / 拒绝」写 decisions/<id>.json，hook 读到就回给 Codex；等不到回复（默认 120 秒）
+//      就删 pending、退回 Codex 自己的确认框。YOLO（approval_policy = never）时不会出现审批。
 import { View, div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
-import { appHome, checking, run, shared, theme, watchFolder } from "herdr";
+import { h_flex, v_flex, InputState, Input } from "gpui-base";
+import { appHome, checking, hc, run, shared, theme, watchFolder } from "herdr";
 import * as fs from "fs/promises";
+import { asksFromSessions, clipAsk } from "./lib/asks.js";
 import {
   BEHAVIOR_LABEL,
   ageLabel,
@@ -26,6 +29,9 @@ export default class Approvals extends View {
   init(_props, cx) {
     this.pending = [];
     this.history = [];
+    this.asks = []; // Codex 停在提问上的会话
+    this.replies = new Map(); // ask id -> InputState
+    this.answering = new Set(); // 正在 hc send 的 ask id
     this.busy = new Set(); // 正在写回复的请求 id
     this.error = null;
 
@@ -75,10 +81,16 @@ export default class Approvals extends View {
       text = "";
     }
     const history = parseHistory(text);
+    const asks = asksFromSessions(shared("hooks.sessions"), Date.now());
 
-    if (JSON.stringify(next) !== JSON.stringify(this.pending) || JSON.stringify(history) !== JSON.stringify(this.history)) {
+    if (
+      JSON.stringify(next) !== JSON.stringify(this.pending) ||
+      JSON.stringify(history) !== JSON.stringify(this.history) ||
+      JSON.stringify(asks) !== JSON.stringify(this.asks)
+    ) {
       this.pending = next;
       this.history = history;
+      this.asks = asks;
       cx.notify();
     }
   }
@@ -103,19 +115,77 @@ export default class Approvals extends View {
     if (item.terminal) run("agent.focus", { terminal: item.terminal });
   }
 
+  // 每条提问一个输入框（按 ask id 缓存）。
+  replyInput(ask, cx) {
+    let state = this.replies.get(ask.id);
+    if (!state) {
+      state = InputState.new({ placeholder: "回答它…（回车发送）" });
+      state.on("submit", (_e, cx) => this.answer(ask, cx));
+      this.replies.set(ask.id, state);
+    }
+    return state;
+  }
+
+  // 答案用 `hc send` 发回那个终端；发送后会话会收到 UserPromptSubmit，卡片自己消失。
+  async answer(ask, cx) {
+    const state = this.replies.get(ask.id);
+    const text = String(state?.value() ?? "").trim();
+    if (!text || !ask.terminal || this.answering.has(ask.id) || checking()) return;
+    this.answering.add(ask.id);
+    this.error = null;
+    cx.notify();
+    try {
+      const r = await hc(["send", ask.terminal, text]);
+      if (r.code !== 0) throw new Error((r.stderr || r.stdout || "").trim() || `hc send 退出码 ${r.code}`);
+      state.set_value("");
+      this.replies.delete(ask.id);
+      this.asks = this.asks.filter((item) => item.id !== ask.id);
+    } catch (e) {
+      this.error = `发送失败：${e?.message ?? e}`;
+    }
+    this.answering.delete(ask.id);
+    cx.notify();
+  }
+
   render(cx) {
     const t = theme();
     const count = this.pending.length;
+    const asks = this.asks.length;
     return v_flex().id("musey-approvals").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background)
       .border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().flex_1().min_w(0).truncate().font_semibold().child("审批"))
-        .child(div().text_size(11).text_color(count > 0 ? t.working : t.dim).child(`${count} 条待审批`)))
+        .child(div().flex_1().min_w(0).truncate().font_semibold().child("待答"))
+        .child(div().text_size(11).text_color(asks + count > 0 ? t.working : t.dim).child(`${asks + count} 条待处理`)))
       .child(v_flex().id("approval-body").flex_1().min_h(0).p(12).gap(8).overflow_y_scrollbar()
         .when(Boolean(this.error), (el) => el.child(div().text_size(11.5).text_color(t.ansi1).child(this.error)))
+        .when(asks > 0, (el) => el.child(v_flex().id("ask-list").gap(8)
+          .child(div().text_size(10.5).font_semibold().text_color(t.dim).child(`Codex 在问你（${asks}）`))
+          .children(this.asks.map((ask) => this.askCard(ask, t, cx)))))
         .when(count > 0, (el) => el.child(v_flex().gap(8).children(this.pending.map((item) => this.card(item, t)))))
-        .when(count === 0, (el) => el.child(this.empty(t)))
+        .when(count === 0 && asks === 0, (el) => el.child(this.empty(t)))
         .when(this.history.length > 0, (el) => el.child(this.historyBlock(t))));
+  }
+
+  askCard(ask, t, cx) {
+    const state = this.replyInput(ask, cx);
+    const sending = this.answering.has(ask.id);
+    return v_flex().id(`ask-${ask.id}`).p(10).gap(6).rounded(8).bg(t.raised).border_1().border_color(t.border)
+      .child(h_flex().gap(6).items_center()
+        .child(div().font_semibold().text_size(12).child("提问"))
+        .child(div().flex_1())
+        .child(div().text_size(10).text_color(t.dim).child(ageLabel(ask.at))))
+      .child(div().text_size(11.5).text_color(t.muted).child(clipAsk(ask.text)))
+      .child(h_flex().gap(6).items_center()
+        .child(div().id(`ask-reply-${ask.id}`).h(28).flex_1().min_w(0).px(9).flex().items_center().rounded(7)
+          .border_1().border_color(t.input).bg(t.background)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .child(Input.new(state).h_full().w_full().text_size(12)))
+        .when(Boolean(ask.terminal), (el) =>
+          el.child(this.button(`ask-send-${ask.id}`, sending ? "发送中…" : "发送", t, true,
+            (cx) => this.answer(ask, cx))))
+        .when(Boolean(ask.terminal), (el) =>
+          el.child(this.button(`ask-focus-${ask.id}`, "去终端", t, false,
+            () => this.focus({ terminal: ask.terminal })))));
   }
 
   card(item, t) {
@@ -139,11 +209,11 @@ export default class Approvals extends View {
   empty(t) {
     const yolo = isYoloMode(shared("hooks.sessions"));
     return v_flex().id("approval-empty").gap(6)
-      .child(div().text_size(12).text_color(t.muted).child("没有待审批的请求。"))
+      .child(div().text_size(12).text_color(t.muted).child("没有待答的提问或审批。"))
       .child(div().text_size(11).text_color(t.dim).child(
         yolo
-          ? "当前 Codex 是 YOLO 模式（approval_policy = never），不会请求审批，这里会一直空着。"
-          : "Codex 请求确认时会出现在这里：点「允许」或「拒绝」；2 分钟内不点就退回 Codex 自己的确认框。",
+          ? "Codex 一个 turn 以提问结束时会出现在这里，直接输入回答即可；当前是 YOLO（approval_policy = never），不会出现审批。"
+          : "Codex 提问或请求确认时会出现在这里：提问直接输入回答；审批点「允许」或「拒绝」，2 分钟内不点就退回 Codex 自己的确认框。",
       ));
   }
 
