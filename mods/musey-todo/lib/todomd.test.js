@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { cleanMd, parseTodoMd, setDone, suggestions } from "./todomd.js";
 
 test("parseTodoMd 有 checkbox 时只取未勾的", () => {
@@ -36,4 +37,11 @@ test("setDone 勾上 / 取消匹配的那一行，其余行不动", () => {
   assert.equal(setDone(text, "不存在的", true), null);
   assert.equal(setDone("- 没有 checkbox", "没有 checkbox", true), null);
   assert.equal(cleanMd("`a` **b** [c](url)"), "a b c");
+});
+
+test("TODO.md 的「加入待办」把 addTask 的 store 交给 mutate", () => {
+  const code = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  // addTask 返回 { store, task }，mutate 只接 store；漏掉 .store 会把 tasks.json 写成 {store, task}。
+  assert.equal((code.match(/this\.mutate\(\(s\) => addTask\(s, text, Date\.now\(\)\)\.store\)/g) ?? []).length, 2);
+  assert.equal(/this\.mutate\(\(s\) => addTask\(s, text, Date\.now\(\)\)\)/.test(code), false);
 });
