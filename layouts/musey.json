@@ -408,6 +408,13 @@
                           }
                         },
                         {
+                          "id": "codex",
+                          "type": "block",
+                          "content": {
+                            "mod": "musey-codex"
+                          }
+                        },
+                        {
                           "id": "scheduler",
                           "type": "block",
                           "content": {

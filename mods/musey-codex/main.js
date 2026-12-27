@@ -1,0 +1,328 @@
+// Codex 会话：Herdr 版的 /agents。会话列表走 Codex 官方 app-server 的 thread/list，
+// 已开在 Herdr 标签里的会话带出来源标签状态，点一下跳过去；没开的在新标签里 codex resume。
+import { View, div } from "gpui-kit";
+import { h_flex, v_flex, InputState, Input } from "gpui-base";
+import { agents, appHome, checking, exec, home, knownAgents, layout, panes, run, theme, window } from "herdr";
+
+const MOD = "musey-codex";
+const REFRESH_MS = 8000;
+const TICK_MS = 2000;
+const VIEWS = [["recent", "最近"], ["open", "已打开"], ["archived", "已归档"]];
+const STATE_WORD = { working: "运行中", blocked: "等你", done: "完成", idle: "空闲", unknown: "未知" };
+const EMPTY = { updatedAt: 0, archived: false, source: null, hasMore: false, error: null, threads: [] };
+
+const message = (e) => (e instanceof Error ? e.message : String(e));
+
+/** 这个 mod 的块现在是否真的画在窗口里（栈只认激活的那一项，隐藏的祖先不算）。 */
+function shownIn(node, mod) {
+  if (!node || typeof node !== "object" || node.hidden) return false;
+  if (node.content?.mod === mod) return true;
+  if (!Array.isArray(node.children)) return false;
+  if (node.type === "stack") {
+    const active = node.children.find((child) => child.id === node.active) ?? node.children[0];
+    return shownIn(active, mod);
+  }
+  return node.children.some((child) => shownIn(child, mod));
+}
+
+function ago(ms, now = Date.now()) {
+  if (!ms) return "";
+  const minutes = Math.floor(Math.max(0, now - ms) / 60000);
+  if (minutes < 1) return "刚刚";
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} 天前`;
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function shortCwd(cwd, homeDir) {
+  if (!cwd) return "";
+  if (homeDir && (cwd === homeDir || cwd.startsWith(`${homeDir}/`))) return `~${cwd.slice(homeDir.length)}`;
+  return cwd;
+}
+
+export default class CodexSessions extends View {
+  init(_props, cx) {
+    this.data = { recent: null, archived: null };
+    this.lastAt = { recent: 0, archived: 0 };
+    this.view = "recent";
+    this.busy = false;
+    this.error = null;
+    this.wasShown = false;
+    this.codexBin = null;
+    this.agentRun = null;
+    this.search = InputState.new({ placeholder: "搜索标题、目录或模型…" });
+    this.search.on("change", (_e, cx) => cx.notify());
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      this.codexBin = await this.resolveCodex();
+      try {
+        this.agentRun = (await knownAgents()).find((a) => a.key === "codex")?.run ?? null;
+      } catch {
+        this.agentRun = null;
+      }
+      cx.notify();
+    });
+    cx.timer.every(TICK_MS, (cx) => this.tick(cx));
+    this.tick(cx);
+  }
+
+  async resolveCodex() {
+    for (const candidate of ["codex", `${home()}/.local/bin/codex`]) {
+      try {
+        await exec(candidate, ["--version"], { timeout: 5000 });
+        return candidate;
+      } catch {}
+    }
+    return null;
+  }
+
+  shown() {
+    const w = window();
+    if (w !== null && !w.visible) return false;
+    return shownIn(layout(), MOD);
+  }
+
+  dataKey() {
+    return this.view === "archived" ? "archived" : "recent";
+  }
+
+  tick(cx) {
+    if (checking()) return;
+    if (!this.shown()) {
+      this.wasShown = false;
+      return;
+    }
+    if (!this.wasShown) {
+      this.wasShown = true;
+      this.lastAt.recent = 0;
+      this.lastAt.archived = 0;
+    }
+    const key = this.dataKey();
+    if (!this.busy && Date.now() - this.lastAt[key] >= REFRESH_MS) this.refresh(cx, key);
+  }
+
+  targets() {
+    const paneById = new Map(panes().map((pane) => [pane.pane, pane]));
+    const out = [];
+    for (const agent of agents()) {
+      if (String(agent.app ?? "").toLowerCase() !== "codex") continue;
+      out.push({
+        terminal: agent.address,
+        focused: agent.focused,
+        title: agent.title,
+        cwd: paneById.get(agent.pane)?.cwd ?? null,
+        status: agent.status,
+        pane: agent.pane,
+        space: agent.space,
+        tab: agent.tab,
+      });
+    }
+    return out;
+  }
+
+  async fetch(archived, targets) {
+    const script = `${appHome()}/mods/${MOD}/lib/codex_sessions.py`;
+    const args = ["-u", script, "--app-home", appHome(), "--targets-json", JSON.stringify(targets)];
+    if (archived) args.push("--archived");
+    const result = await exec("python3", args, { timeout: 15000 });
+    return JSON.parse(result.stdout);
+  }
+
+  refresh(cx, key = this.dataKey()) {
+    if (this.busy) return;
+    this.busy = true;
+    this.lastAt[key] = Date.now();
+    const archived = key === "archived";
+    const targets = this.targets();
+    cx.spawn(async (cx) => {
+      try {
+        const data = await this.fetch(archived, targets);
+        this.data[key] = data;
+        this.error = data?.error ?? null;
+      } catch (e) {
+        this.error = message(e);
+      }
+      this.busy = false;
+      this.lastAt[key] = Date.now();
+      cx.notify();
+    });
+  }
+
+  setView(key, cx) {
+    this.view = key;
+    const dataKey = this.dataKey();
+    if (!this.data[dataKey] || Date.now() - this.lastAt[dataKey] >= REFRESH_MS) this.refresh(cx, dataKey);
+    cx.notify();
+  }
+
+  openThread(thread) {
+    const live = thread.open ? agents().find((a) => a.address === thread.open.terminal) : null;
+    if (live) {
+      run("pane.focus", { pane: live.pane });
+      return;
+    }
+    if (thread.open?.pane) {
+      run("pane.focus", { pane: thread.open.pane });
+      return;
+    }
+    const base = this.agentRun ?? [this.codexBin ?? "codex", "--no-daemon"];
+    run("tab.new", {
+      name: (thread.name || "Codex").slice(0, 40),
+      folder: thread.cwd || home(),
+      argv: [...base, "resume", thread.id],
+    });
+  }
+
+  toggleArchive(thread, cx) {
+    const command = this.view === "archived" ? "unarchive" : "archive";
+    const bin = this.codexBin ?? "codex";
+    cx.spawn(async (cx) => {
+      try {
+        await exec(bin, [command, thread.id], { timeout: 15000 });
+        this.error = null;
+        this.lastAt.recent = 0;
+        this.lastAt.archived = 0;
+        this.refresh(cx, this.dataKey());
+      } catch (e) {
+        this.error = message(e);
+      }
+      cx.notify();
+    });
+  }
+
+  newThread() {
+    const base = this.agentRun ?? [this.codexBin ?? "codex", "--no-daemon"];
+    run("tab.new", { name: "Codex", folder: home(), argv: base });
+  }
+
+  visibleThreads() {
+    const data = this.data[this.dataKey()];
+    if (!data || !Array.isArray(data.threads)) return [];
+    let threads = data.threads;
+    if (this.view === "open") threads = threads.filter((thread) => Boolean(thread.open));
+    const query = this.search.value().trim().toLowerCase();
+    if (query) {
+      threads = threads.filter((thread) =>
+        [thread.name, thread.preview, thread.cwd, thread.model, thread.reasoning, thread.id]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(query),
+      );
+    }
+    return threads;
+  }
+
+  textButton(id, label, t, onClick, solid = false) {
+    return h_flex().id(id).h(26).px(9).flex_none().items_center().justify_center().rounded(7).text_size(11.5).cursor_pointer()
+      .bg(solid ? t.solid : t.raised).text_color(solid ? t.solid_foreground : t.muted)
+      .border_1().border_color(solid ? t.solid : t.border).hover((s) => s.opacity(0.85))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => onClick(cx)).child(label);
+  }
+
+  input(id, state, t, height = 28) {
+    return div().id(id).h(height).px(9).flex().items_center().rounded(7).border_1().border_color(t.input).bg(t.background)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(Input.new(state).h_full().w_full().text_size(12));
+  }
+
+  render() {
+    const t = theme();
+    const data = this.data[this.dataKey()];
+    const threads = this.visibleThreads();
+    const now = Date.now();
+    return v_flex().id("musey-codex").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background)
+      .border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+      .child(this.header(t))
+      .child(this.searchRow(t))
+      .child(this.list(t, data, threads, now))
+      .child(this.footer(t, data, threads));
+  }
+
+  header(t) {
+    return h_flex().h(42).flex_none().px(14).gap(6).items_center().border_b(1).border_color(t.border)
+      .child(div().font_semibold().child("Codex 会话"))
+      .child(div().flex_1())
+      .children(VIEWS.map(([key, label]) => {
+        const on = this.view === key;
+        return h_flex().id(`cx-view-${key}`).h(24).px(8).items_center().rounded(7).text_size(11.5).cursor_pointer()
+          .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted)
+          .hover((s) => s.bg(t.hover))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => this.setView(key, cx)).child(label);
+      }));
+  }
+
+  searchRow(t) {
+    return h_flex().flex_none().px(12).pt(8).pb(4).gap(6).items_center()
+      .child(div().flex_1().child(this.input("cx-search", this.search, t, 28)))
+      .child(this.textButton("cx-refresh", "刷新", t, (cx) => {
+        this.lastAt.recent = 0;
+        this.lastAt.archived = 0;
+        this.refresh(cx, this.dataKey());
+      }));
+  }
+
+  list(t, data, threads, now) {
+    const loading = data === null;
+    return div().id("cx-list").flex_1().min_h(0).mt(4).overflow_y_scrollbar()
+      .when(Boolean(this.error), (el) => el.child(div().px(14).pb(6).text_size(11.5).text_color(t.ansi3).child(this.error)))
+      .when(loading, (el) => el.child(div().p(16).text_size(12).text_color(t.muted).child("正在读取 Codex 会话…")))
+      .when(!loading && threads.length === 0, (el) => el.child(this.empty(t)))
+      .when(!loading && threads.length > 0, (el) => el.children(threads.map((thread) => this.row(thread, t, now))));
+  }
+
+  empty(t) {
+    if (this.search.value().trim()) return div().p(16).text_size(12).text_color(t.muted).child("没有匹配的会话。");
+    if (this.view === "open") return div().p(16).text_size(12).text_color(t.muted).child("现在没有开着的 Codex 标签。");
+    if (this.view === "archived") return div().p(16).text_size(12).text_color(t.muted).child("没有已归档的会话。");
+    return div().p(16).text_size(12).text_color(t.muted).child("没有 Codex 会话。");
+  }
+
+  row(thread, t, now) {
+    const live = thread.open ? agents().find((a) => a.address === thread.open.terminal) : null;
+    const state = live?.status ?? thread.open?.state ?? null;
+    const dot = state === "working" ? t.working : state === "blocked" ? t.blocked : state === "done" ? t.done : state === "idle" ? t.idle : null;
+    const ctx = thread.context;
+    const pct = ctx && typeof ctx.usedPercent === "number" ? ctx.usedPercent : null;
+    const pctTone = pct === null ? t.dim : pct >= 80 ? t.ansi1 : pct >= 60 ? t.ansi3 : t.muted;
+    const parts = [];
+    if (state) parts.push(STATE_WORD[state] ?? state);
+    if (thread.cwd) parts.push(shortCwd(thread.cwd, home()));
+    if (thread.model) parts.push(thread.reasoning ? `${thread.model} ${thread.reasoning}` : thread.model);
+    const detail = parts.join(" · ");
+    const archivedView = this.view === "archived";
+    return h_flex().id(`cx-row-${thread.id}`).mx(6).px(8).py(6).gap(8).items_start().rounded(8).cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => this.openThread(thread))
+      .tooltip(`${thread.name}\n${thread.id}\n${thread.cwd ?? ""}`)
+      .child(div().size(7).flex_none().mt(5).rounded(4).bg(dot ?? t.raised).border_1().border_color(dot ?? t.border))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(h_flex().gap(6).items_center()
+          .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(thread.name))
+          .when(pct !== null, (el) => el.child(div().flex_none().text_size(10.5).text_color(pctTone).child(`${pct}%`))))
+        .child(h_flex().gap(6).items_center()
+          .child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(t.dim).child(detail))
+          .child(div().flex_none().text_size(10.5).text_color(t.dim).child(ago(thread.updatedAt, now)))))
+      .child(h_flex().id(`cx-arch-${thread.id}`).h(22).px(6).flex_none().items_center().rounded(6).text_size(10.5).cursor_pointer()
+        .text_color(t.muted).hover((s) => s.bg(t.selected).text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.toggleArchive(thread, cx); })
+        .child(archivedView ? "恢复" : "归档"));
+  }
+
+  footer(t, data, threads) {
+    const shown = threads.length;
+    const total = data && Array.isArray(data.threads) ? data.threads.length : 0;
+    const count = (shown === total ? `${total} 条` : `${shown} / ${total} 条`) + (data?.hasMore ? " · 还有更多" : "");
+    return h_flex().h(36).flex_none().px(12).gap(8).items_center().border_t(1).border_color(t.border)
+      .child(div().text_size(10.5).text_color(t.dim).child(count))
+      .when(data?.source === "sqlite", (el) => el.child(div().text_size(10.5).text_color(t.ansi3).child("app-server 不可用，读的 sqlite")))
+      .child(div().flex_1())
+      .child(this.textButton("cx-new", "新建会话", t, () => this.newThread(), true));
+  }
+}

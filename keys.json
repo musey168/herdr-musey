@@ -21,6 +21,13 @@
         "child": "monitor"
       }
     },
+    "cmd-shift-c": {
+      "command": "layout.select",
+      "args": {
+        "stack": "panel-body",
+        "child": "codex"
+      }
+    },
     "cmd-shift-a": {
       "command": "layout.select",
       "args": {
