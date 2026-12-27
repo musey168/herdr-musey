@@ -251,6 +251,17 @@ export function applyEvent(state, event) {
     next.sessions = upsertSession(state.sessions, event);
     touched.add("sessions");
   }
+  if (
+    name === "SessionEnd" &&
+    typeof event.session_id === "string" &&
+    event.session_id &&
+    isObject(next.plan) &&
+    next.plan.session_id === event.session_id
+  ) {
+    // 这个会话结束了，它的计划就不再是「当前计划」。
+    next.plan = null;
+    touched.add("plan");
+  }
   if ((name === "PreToolUse" || name === "PostToolUse") && !payload.agent_id) {
     // 工具事件很密：只改内存状态，由 main.js 节流后写 shared。
     next.sessions = upsertSession(state.sessions, event);

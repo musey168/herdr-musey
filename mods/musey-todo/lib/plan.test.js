@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { emptyStore, normalizeStore } from "./todo.js";
 import {
   PLAN_STATUS_LABEL,
+  PLAN_STALE_MS,
   formatPlanTime,
   importPlanAsTasks,
+  isPlanLive,
   normalizeHookPlan,
   shortSession,
 } from "./plan.js";
@@ -95,4 +97,19 @@ test("导入为待办：只加未完成且不重复的步骤", () => {
   );
   assert.equal(third.added, 1);
   assert.equal(third.store.tasks[0].title, "补文档 和验收");
+});
+
+test("isPlanLive：terminal 还在才算当前计划，没 terminal 的老数据按时间窗口兜底", () => {
+  const plan = normalizeHookPlan(planValue);
+  assert.equal(plan.terminal, "t7");
+  assert.equal(isPlanLive(plan, ["t7", "t9"], NOW), true);
+  assert.equal(isPlanLive(plan, ["t9"], NOW), false);
+  assert.equal(isPlanLive(plan, [], NOW), false);
+
+  const legacy = normalizeHookPlan({ ...planValue, terminal: undefined, at: NOW - 60_000 });
+  assert.equal(legacy.terminal, null);
+  assert.equal(isPlanLive(legacy, [], NOW), true);
+  assert.equal(isPlanLive(legacy, [], NOW + PLAN_STALE_MS + 1), false);
+  assert.equal(isPlanLive(normalizeHookPlan({ ...planValue, terminal: undefined, at: 0 }), [], NOW), false);
+  assert.equal(isPlanLive(null, ["t7"], NOW), false);
 });

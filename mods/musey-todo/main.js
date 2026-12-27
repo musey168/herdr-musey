@@ -4,9 +4,9 @@
 // 数据存在 app home 的 data/musey-todo/tasks.json，不联网。
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { appHome, checking, theme, run, settings, exec, readTextFile, writeTextFile, knownAgents, home, pickFolder, shared } from "herdr";
+import { appHome, checking, theme, run, settings, exec, readTextFile, writeTextFile, knownAgents, home, pickFolder, shared, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
-import { PLAN_STATUS_LABEL, formatPlanTime, importPlanAsTasks, normalizeHookPlan } from "./lib/plan.js";
+import { PLAN_STATUS_LABEL, formatPlanTime, importPlanAsTasks, isPlanLive, normalizeHookPlan } from "./lib/plan.js";
 import { parseQueueResult, parseThreadsResult, queueArgs, shortThreadId } from "./lib/queue.js";
 import {
   emptyStore, normalizeStore, addTask, toggleTask, updateTask, archiveTask, deleteTask, moveTask,
@@ -68,11 +68,34 @@ export default class Todo extends View {
       this.store = normalizeStore(this.raw);
       cx.notify();
     });
+    // 外部也会写 tasks.json（musey-quick 浮层、MCP 的 todo_add、手工编辑）：盯住目录，变了就重读。
+    cx.spawn(async (cx) => {
+      for (;;) {
+        try {
+          await watchFolder(DIR());
+        } catch {
+          await cx.sleep(2000);
+        }
+        await this.reloadFromDisk(cx);
+      }
+    });
     // 每分钟重画一次：「今天/已逾期」的分组跟着日期走。
     cx.timer.every(60_000, (cx) => { if (!this.open) cx.notify(); });
   }
 
   task(id = this.open) { return this.store?.tasks.find((t) => t.id === id) ?? null; }
+
+  // 盘上文件变了（外部写入）：内容和内存里一致就不动，避免覆盖正在编辑的状态。
+  async reloadFromDisk(cx) {
+    await this.saving.catch(() => {});
+    let text = null;
+    try { text = await readTextFile(FILE()); } catch { text = null; }
+    if (text === this.raw) return;
+    this.raw = text;
+    this.store = normalizeStore(text);
+    this.undo = null;
+    cx.notify();
+  }
 
   // 改 store：记一份撤销快照，然后写盘。
   mutate(fn) {
@@ -123,7 +146,7 @@ export default class Todo extends View {
 
   importPlan(cx) {
     if (!this.store) return;
-    const result = importPlanAsTasks(this.store, shared("hooks.plan"), Date.now());
+    const result = importPlanAsTasks(this.store, this.livePlan(), Date.now());
     if (result.added === 0) {
       this.error = "这个计划没有可导入的新步骤（已完成或已存在）";
       return cx.notify();
@@ -368,7 +391,7 @@ export default class Todo extends View {
     const groups = groupsFor(this.store, this.view, { now, query: this.search.value(), tag: this.tag, project: this.project });
     const tags = allTags(this.store), projects = allProjects(this.store);
     const hint = this.quickHint(now);
-    const plan = normalizeHookPlan(shared("hooks.plan"));
+    const plan = this.livePlan();
     return v_flex().flex_1().min_h(0)
       // 视图切换
       .child(h_flex().px(12).pt(10).gap(4).flex_wrap().children(VIEWS.map(([key, label]) => {
@@ -429,6 +452,14 @@ export default class Todo extends View {
             .when(step.status === "completed", (x) => x.line_through().text_color(t.dim))
             .child(step.step))
           .child(div().flex_none().text_size(10).text_color(tone(step.status)).child(PLAN_STATUS_LABEL[step.status])))));
+  }
+
+  // 只把「还在跑的会话」的计划当当前计划：会话关掉后旧计划不再挂在待办面板上。
+  livePlan() {
+    const plan = normalizeHookPlan(shared("hooks.plan"));
+    if (!plan) return null;
+    const addresses = terminals().map((terminal) => terminal?.address).filter(Boolean);
+    return isPlanLive(plan, addresses) ? plan : null;
   }
 
   // 快速添加框下面的实时解析提示。
