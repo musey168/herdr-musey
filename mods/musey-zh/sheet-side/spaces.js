@@ -1,6 +1,7 @@
 // Workspace spaces adapted from Herdr's shipped spaces mod, turned into a space tree:
 // worktrees sit under their checkout, and each space carries its agents below it.
-// A space's row shows agent counts (needs you / working / done) and folds its agents.
+// One agent is written into the space's own row ("space · agent"); two or more fold
+// under a chevron with counts (needs you / working / done). A quiet space greys out.
 // Grouped by machine when more than one is known. After a space's name, the repo
 // its first terminal is in now, only where unusual: branch, ahead/behind.
 // Click to switch, right-click for its menu, drag to reorder.
@@ -8,7 +9,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, setAgentOrder, watchFolder, window, checking, layoutOptions } from "herdr";
-import { AgentTree } from "./tree.js";
+import { AgentTree, duration } from "./tree.js";
 import { InboxView } from "./inbox.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -141,7 +142,8 @@ export class SpaceList {
     try { this.agentFolded = new Set(JSON.parse(localStorage.getItem("tree.agents.folded") ?? "[]")); } catch { this.agentFolded = new Set(); }
     this.tree = new AgentTree(cx, persist);
     this.inbox = new InboxView(cx, this.tree, persist);
-    this.inboxMode = localStorage.getItem("sidebar.view") !== "spaces";
+    const view = localStorage.getItem("sidebar.view");
+    this.inboxMode = view !== "tree" && view !== "spaces";
     this.bottomRows = []; // 固定在侧栏底部的行（其他机器、已归档）
     if (checking()) return;
     this.refreshMachines(cx);
@@ -154,10 +156,10 @@ export class SpaceList {
     if (this.persist) localStorage.setItem(key, JSON.stringify(value));
   }
 
-  // 收件箱 ⇄ 空间列表：T3 的 Inbox 和 Lists 两套侧栏。
+  // 收件箱 ⇄ 空间树：注意力优先的收件箱，和按 space 组织的树。
   toggleView() {
     this.inboxMode = !this.inboxMode;
-    if (this.persist) localStorage.setItem("sidebar.view", this.inboxMode ? "inbox" : "spaces");
+    if (this.persist) localStorage.setItem("sidebar.view", this.inboxMode ? "inbox" : "tree");
   }
 
   checkNew(cx) {
@@ -443,12 +445,27 @@ export class SpaceList {
     const order = []; // 代理上下顺序跟树里一致（agent.next / agent.prev / agent.select 用）
     const emit = (r) => {
       if (r.w.active) this.activeAt = out.length;
+      const solo = collapsed ? null : this.soloAgent(r.w);
+      if (solo) {
+        out.push(this.soloRow(r, t, markFill(t, colors[r.w.id]), fromIndex, sp, solo));
+        order.push(solo.address);
+        return;
+      }
       out.push(draw(r));
       for (const a of this.tree.listFor(r.w.id)) order.push(a.address);
       if (collapsed || this.agentFolded.has(r.w.id)) return;
       out.push(...this.tree.rowsFor(r.w.id, t));
     };
-    const remote = [...new Set([...display.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
+    const machineState = new Map(this.machines.map((m) => [m.name, m.state]));
+    // 连不上的其他机器不占一行（它的 space 本来也列不出来）；需要登录的、正在重连的留着。
+    const visibleMachine = (name) => {
+      if (!name) return false;
+      if (this.reconnecting[name]) return true;
+      const state = machineState.get(name);
+      return state === undefined || state === "connected" || state === "needs_login";
+    };
+    const remote = [...new Set([...display.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])]
+      .filter(visibleMachine).sort();
     const loading = m => {
       const layout = ms.find(k => k.name === m)?.layout;
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
@@ -568,9 +585,30 @@ export class SpaceList {
     return [...fams.filter(on), ...fams.filter((f) => !on(f))].flat();
   }
 
-  // A space's agent fold chevron; a plain spacer when the space has no agents.
+  // 只有一个代理、而且它没挂 helper 的 space：把代理内联到 space 行里，不再单占一行。
+  soloAgent(w) {
+    const list = this.tree.listFor(w.id);
+    if (list.length !== 1) return null;
+    const a = list[0];
+    return (this.tree.helpersFor.get(a.address) ?? []).length ? null : a;
+  }
+
+  // 有东西可折吗：≥2 个代理，或代理下面挂了 helper。
+  foldable(w) {
+    const list = this.tree.listFor(w.id);
+    return list.length > 1 || list.some((a) => (this.tree.helpersFor.get(a.address) ?? []).length > 0);
+  }
+
+  // 一天没动静的 space：行变灰，不跟正在干事的抢眼。
+  quiet(w) {
+    let last = 0;
+    for (const a of this.tree.listFor(w.id)) last = Math.max(last, this.tree.since(a) ?? 0);
+    return last > 0 && this.tree.now - last > 24 * 60 * 60 * 1000;
+  }
+
+  // A space's agent fold chevron; a plain spacer when the space has nothing to fold.
   agentChevron(t, w) {
-    if (!this.tree.has(w.id)) return div().w(12).flex_none();
+    if (!this.foldable(w)) return div().w(12).flex_none();
     const open = !this.agentFolded.has(w.id);
     return div()
       .id(`space-fold-${w.id}`)
@@ -597,11 +635,9 @@ export class SpaceList {
   }
 
   // Counts after a space's name: ● needs you, ▶ working, ✓ done. Click jumps to the most urgent agent.
-  // One agent's state already sits on its row right below, so the count only shows for a multi-agent
-  // space or when its agents are folded away.
+  // 展开时代理行自己带状态，所以只在折叠后显示计数。
   agentChips(t, w) {
-    const list = this.tree.listFor(w.id);
-    if (!list.length || (list.length === 1 && !this.agentFolded.has(w.id))) return div().flex_none();
+    if (!this.agentFolded.has(w.id)) return div().flex_none();
     const c = this.tree.counts(w.id);
     const items = [];
     if (c.blocked) items.push(["blocked", "●", c.blocked, t.blocked]);
@@ -625,10 +661,9 @@ export class SpaceList {
         .child(div().child(glyph)).child(div().child(String(n)))));
   }
 
-  row({ w, i, g, tree }, t, fill, fromIndex, sp) {
+  // 空间行的外壳：选中、拖拽排序、右键菜单、按下的视觉反馈。
+  shell({ w, i, tree }, t, fromIndex, sp, body, onPick = () => run("space.select", { id: w.id })) {
     const on = w.active;
-    const emoji = EMOJI.exec(w.name)?.[0];
-    const letters = lettersOn();
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -666,23 +701,68 @@ export class SpaceList {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex(s => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
-        } else if (from === w.id) run("space.select", { id: w.id });
+        } else if (from === w.id) onPick();
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
-      .child(
-        h_flex()
-          .gap(9)
-          .items_center()
-          .child(this.agentChevron(t, w))
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/musey-zh-workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
-          .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
-            .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().font_medium().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
-          .child(this.agentChips(t, w)),
-      );
+      .child(body);
+  }
+
+  row(r, t, fill, fromIndex, sp) {
+    const { w, g, tree } = r;
+    const on = w.active;
+    const emoji = EMOJI.exec(w.name)?.[0];
+    const letters = lettersOn();
+    const quiet = this.quiet(w);
+    const body = h_flex()
+      .gap(9)
+      .items_center()
+      .child(this.agentChevron(t, w))
+      .when(Boolean(tree), el => el.pl(22).child(svg("mods/musey-zh-workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
+      .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
+      .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
+        .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
+      .child(div().flex_initial().min_w(SIDE_MIN).truncate().font_medium().text_color(on ? t.foreground : quiet ? t.dim : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+      .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+      .child(this.agentChips(t, w))
+      .when(quiet && !on, (el) => el.opacity(0.6));
+    return this.shell(r, t, fromIndex, sp, body);
+  }
+
+  // 单代理 space 的一行：space 名 · 代理标题，右边是状态；悬停换成置顶 / 归档，
+  // 分支和多久没变放进 tooltip（一行就这么宽，先让名字和标题读得全）。
+  soloRow(r, t, fill, fromIndex, sp, a) {
+    const { w, g, tree } = r;
+    const on = w.active;
+    const emoji = EMOJI.exec(w.name)?.[0];
+    const letters = lettersOn();
+    const hover = this.tree.hovered === a.address;
+    const when = this.tree.since(a);
+    const quiet = this.quiet(w);
+    const where = g ? [g.name, g.branch].filter(Boolean).join(" · ") : null;
+    const body = h_flex()
+      .gap(8)
+      .items_center()
+      .child(div().w(12).flex_none())
+      .when(Boolean(tree), el => el.pl(22).child(svg("mods/musey-zh-workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
+      .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
+      .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
+        .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
+      .child(div().flex_none().max_w(140).truncate().font_medium().text_color(on ? t.foreground : quiet ? t.dim : t.muted)
+        .when(Boolean(where), el => el.tooltip(where))
+        .child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+      .child(div().flex_1().min_w(0).truncate().text_color(quiet ? t.dim : hover ? t.foreground : t.muted)
+        .when(Boolean(when), el => el.tooltip(`${duration(this.tree.now - when)}前有变化`))
+        .child(`· ${this.tree.nameOf(a)}`))
+      .when(hover, el => el.child(this.tree.controls(t, a)))
+      .child(this.tree.status(t, a, true))
+      .when(quiet && !on && !hover, (el) => el.opacity(0.6));
+    return this.shell(r, t, fromIndex, sp, body, () => run("pane.focus", { pane: a.pane }))
+      .on_hover((isOn, cx) => {
+        if (isOn) this.tree.hovered = a.address;
+        else if (this.tree.hovered === a.address) this.tree.hovered = null;
+        cx.notify();
+      });
   }
 
   compact({ w }, t, fill) {
