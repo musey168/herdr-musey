@@ -467,6 +467,17 @@
       },
       "edge": "bottom",
       "align": "end"
+    },
+    {
+      "id": "archive-engine",
+      "content": {
+        "mod": "musey-archive",
+        "props": {
+          "headless": true
+        }
+      },
+      "edge": "bottom",
+      "align": "end"
     }
   ],
   "cloned_from": {
