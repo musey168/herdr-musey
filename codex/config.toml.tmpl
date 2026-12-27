@@ -12,6 +12,8 @@ model = "deepseek-v4.1-flash-1214"
 model_provider = "bailian-cli"
 model_catalog_json = "{{CODEX_HOME}}/bailian-models.json"
 model_context_window = 1000000
+# 自动压缩阈值：1M 窗口的 40%（官方默认是窗口的 90%；对 272K 小窗口模型会被 90% 上限自动截断）
+model_auto_compact_token_limit = 400000
 web_search = "disabled"
 forced_login_method = "api"
 
