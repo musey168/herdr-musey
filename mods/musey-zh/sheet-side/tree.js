@@ -34,7 +34,7 @@ function agentTitle(tab, l) {
   return (tab.name === prog || !tab.named) && telling ? live : tab.name;
 }
 
-function duration(ms) {
+export function duration(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return "<1 分";
   if (m < 60) return `${m} 分`;
@@ -132,6 +132,8 @@ export class AgentTree {
     for (const a of list) tabCounts.set(a.tab, (tabCounts.get(a.tab) ?? 0) + 1);
     const leads = leadPanes(panes());
     const tabs = new Map(spaces().flatMap((s) => s.tabs).map((tab) => [tab.id, tab]));
+    this.tabs = tabs;
+    this.list = list;
     this.label = new Map(list.map((a) => {
       const tab = tabs.get(a.tab);
       const many = tabCounts.get(a.tab) > 1;
@@ -156,6 +158,10 @@ export class AgentTree {
 
   has(spaceId) {
     return this.listFor(spaceId).length > 0;
+  }
+
+  tabOf(a) {
+    return this.tabs?.get(a.tab) ?? null;
   }
 
   // 这一行读什么：tab 名或代理自己的标题；自动编号的 tab 什么都不说明，就用程序名。
@@ -361,27 +367,28 @@ export class AgentTree {
     const now = Date.now();
     return [v_flex()
       .flex_none()
-      .mt(6)
-      .border_t(1)
-      .border_color(t.border)
       .child(h_flex()
         .id("archived-header")
-        .h(36)
-        .px(16)
-        .gap(6)
+        .h(32)
+        .mx(2)
+        .px(8)
+        .gap(8)
         .flex_none()
         .items_center()
+        .rounded(6)
+        .text_size(12)
+        .font_medium()
+        .text_color(t.dim)
         .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => {
           this.archiveOpen = !this.archiveOpen;
           if (this.persist) localStorage.setItem("archiveOpen", this.archiveOpen ? "1" : "0");
           cx.notify();
         })
-        .child(svg(`mods/musey-zh-workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim))
-        .child(div().text_size(11.5).font_medium().text_color(t.dim).tooltip("已归档：终端已关闭、内存已释放；点开恢复会重新拉起并 resume 会话").child("已归档"))
-        .child(div().text_size(11).text_color(t.dim).child(String(archived.length)))
-        .child(div().flex_1()))
+        .child(div().flex_1().tooltip("已归档：终端已关闭、内存已释放；点开恢复会重新拉起并 resume 会话").child("已归档"))
+        .child(div().font_normal().child(String(archived.length)))
+        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none()))
       .when(open, (el) => el.child(v_flex()
         .id("archived-list")
         .max_h(232)
