@@ -42,20 +42,21 @@ export default class Notify extends View {
       return;
     }
     if (!p.overlay) return;
+    let deferred = false;
     try {
-      this.publish(p, cx);
+      deferred = this.publish(p, cx);
     } catch (error) {
       console.log(`musey-notify: 处理通知失败：${error?.message ?? error}`);
-      closeOverlay(p.overlay);
     }
+    if (!deferred) closeOverlay(p.overlay);
   }
 
-  // toast 槽位：入队 + 不在前台时发系统通知
+  // toast 槽位：入队 + 不在前台时发系统通知。需要异步补正文时返回 true，由异步任务收尾后再关 overlay。
   publish(p, cx) {
-    if (isHidden(p)) return;
+    if (isHidden(p)) return false;
     const now = Date.now();
     const item = itemFromProps(p, now);
-    if (!item.id) return;
+    if (!item.id) return false;
     const terminal =
       item.action?.name === "agent.focus" && typeof item.action.args?.terminal === "string" ? item.action.args.terminal : null;
     // Herdr 自己发的「needs you」提醒正文只有 space / tab 名：读终端屏幕，把它正在问的那句补进 body。
@@ -72,15 +73,15 @@ export default class Notify extends View {
         this.commit({ ...item, body: body || item.body }, now);
         closeOverlay(p.overlay);
       });
-      return;
+      return true;
     }
     this.commit(item, now);
-    closeOverlay(p.overlay);
+    return false;
   }
 
   commit(item, now) {
     const w = window();
-    if (w && (!w.active || !w.visible)) item = { ...item, sysPending: true };
+    if (!w || !w.active || !w.visible) item = { ...item, sysPending: true };
     setShared(QUEUE_KEY, addItem(pruneItems(readQueue(), now), item));
   }
 
