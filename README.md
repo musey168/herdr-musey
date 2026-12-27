@@ -111,12 +111,12 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
   也可以在 系统设置 → 通知 → Herdr 通知 里改。
 
 监控只读这台 Mac 的本地数据（10 秒一次），Codex 上下文 3 秒一次，阿里云 Token Plan 的配额和用量走本机 `bl` 登录态
-（5 分钟一次；没登录会提示 `bl auth login --oauth --config token-plan`），储存空间构成 15 分钟一次，
+（5 分钟一次；网络/DNS 抖动时 30 秒后自动重试，没登录会提示 `bl auth login --oauth --config token-plan`），储存空间构成 15 分钟一次，
 Codex 健康（`codex doctor --json`）30 分钟一次；面板不在窗口里时不采样。GPU 功耗要 `sudo -n powermetrics` 读得到才有，没有就只显示占用。
 
 「Codex 上下文」卡看的是当前聚焦的 Codex 标签，读的是当前上下文窗口，不是会话累计：
 优先用 Codex 官方 statusline 的实时快照，没接上的旧会话从 `~/.codex/sessions` 的 rollout 日志里补；
-多开了 Codex 会话时，点卡片里的芯片切到对应标签。
+多开了 Codex 会话时，同一目录按 `hooks.sessions` 里的终端 → 会话 id 对齐，点卡片里的芯片也能切到对应标签。
 
 「Codex 累计用量」卡是本机全部 Codex 会话的 token 累计（来自 Codex hooks 的 `PreModelRequest` 事件），
 和上下文占用不是一回事；「Codex 健康」卡是 `codex doctor --json` 的结果，30 分钟缓存一次。
@@ -137,6 +137,7 @@ Codex 健康（`codex doctor --json`）30 分钟一次；面板不在窗口里�
 
 待办面板上面是「Codex 正在做」：自动显示正在跑的 Codex 会话的 `update_plan` 计划（`hooks.plans`，只读、自动刷新，不用你点）；
 下面五个视图标签（今天 / 即将到来 / 全部 / 已完成 / 已归档）筛的是你自己的待办，标签上的数字是各视图条数。
+标题栏把「我的待办」和「Codex 正在做」分开显示，不会再把自动计划误报成 0 条待办。
 你的待办存 `~/.config/herdr-app/data/musey-todo/tasks.json`；`mcp__musey__todo_add` 写入后靠 `watchFolder` 自动刷新。
 
 ## 审批收件箱
