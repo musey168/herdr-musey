@@ -1,4 +1,4 @@
-// 空间树里的代理：每个 space 的代理挂在它那一行下面。
+// 项目树里的代理：每个 space 的代理挂在它那一行下面。
 // 代理行从 musey-zh-agents 搬来（状态、耗时、置顶、helper 嵌套、已归档），
 // 分组不再按「需要你 / 已完成 / 进行中 / 空闲」，而是跟着 space 走。
 
@@ -256,7 +256,7 @@ export class AgentTree {
     return h_flex().flex_none().gap(2).items_center().child(pin).child(archive);
   }
 
-  row(t, a, subs) {
+  row(t, a, subs, indent = 0) {
     const pic = agentIcon(a.program, 16, t.foreground);
     // An agent on another machine (`vps/t7`) says which.
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
@@ -265,7 +265,7 @@ export class AgentTree {
     const name = this.nameOf(a);
     return h_flex()
       .id(`ag-${a.address}`)
-      .pl(32)
+      .pl(32 + indent)
       .pr(8)
       .h(30)
       .flex_none()
@@ -299,14 +299,14 @@ export class AgentTree {
       .child(this.status(t, a));
   }
 
-  subRow(t, s) {
+  subRow(t, s, indent = 0) {
     const k = s.t;
     const st = this.kidStatus(k);
     const pic = agentIcon(k.program, 14, t.foreground);
     const on = k.address === focused()?.agent;
     return h_flex()
       .id(`sub-${k.address}`)
-      .pl(46)
+      .pl(46 + indent)
       .pr(8)
       .rounded(8)
       .h(26)
@@ -325,13 +325,13 @@ export class AgentTree {
       .child(this.status(t, { status: st }, true));
   }
 
-  rowsFor(spaceId, t) {
+  rowsFor(spaceId, t, indent = 0) {
     const out = [];
     for (const a of this.listFor(spaceId)) {
       const subs = this.helpersFor.get(a.address) ?? [];
-      out.push(this.row(t, a, subs));
+      out.push(this.row(t, a, subs, indent));
       if (this.folded.has(a.address)) continue;
-      for (const s of subs) out.push(this.subRow(t, s));
+      for (const s of subs) out.push(this.subRow(t, s, indent));
     }
     return out;
   }
