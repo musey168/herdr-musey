@@ -1,0 +1,24 @@
+# 全局规则（Codex · 所有项目）
+默认全权自主，别默默猜。
+
+## 开工
+- 动手前写一行：`边界：仓库/分支/文件｜交付物`；只改边界内，边界外只报告。
+- 碰仓库/服务器先跑 `envcheck` 核对身份，先读项目现状；旧事查 `~/.codex/sessions`。
+
+## 做事
+- 直接做，小取舍自定并说一句。只在花钱/密钥、不可逆、对外发布、生产部署、缺资源、跨项目、拿不准、用户要求先问时才停或问。
+- 要问就一次一个：先复述理解，给选项、推荐第一；能绕就绕，绕不过说卡点。
+- 自己的 origin 验证后直接 commit + push。
+- 中文白话、结论先行；不编造，数字/路径/接口要有依据；没让写的文档不写。
+
+## 开发
+- 先查现成方案再定直接用/改造/自研；新项目或取舍先确认方案，小改动直接做。
+- 最小改动、跟随现有写法；先复现或写测试；真跑验收，没跑过不说完成。
+
+## 本机
+- 派活前 `agent-capacity`：swap > 3.5GB 或可用内存 < 30% 不开新会话；并行 4–6。
+- `hc` 里 node/pnpm 用 `{{HOME}}/.nvm/versions/node/v24.22.3/bin/` 绝对路径；后台 `hc run --bg`。
+- 不能 `rm -f` / `rm -rf`：用 `find -delete` 或 `mv ~/.Trash`。
+- GitHub EOF/SSL 先重试，再 `env -u ALL_PROXY -u HTTPS_PROXY -u HTTP_PROXY -u all_proxy -u https_proxy -u http_proxy <命令>`。
+- 改 `~/.codex` 先备份；Herdr 先读 `~/.config/herdr-app/AGENTS.md`。
+- herdr 相关操作都要在 Herdr app 窗口可见（不能只在 `hc ls` 里有）：默认放当前 space 的新 tab、不抢焦点（`herdr-app do tab.new … --focus false`）；分屏用 `pane.split`，新 space 用 `space.new`；用 `hc run` 时加 `--label herdr.space=<space id>`（可加 `herdr.tab=<tab id>`）。不要用 `--no-parent` / `--no-notify` 把终端藏起来。
