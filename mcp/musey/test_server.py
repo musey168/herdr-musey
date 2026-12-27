@@ -22,6 +22,7 @@ if str(HERE) not in sys.path:
 import server  # noqa: E402
 
 SERVER_PATH = HERE / "server.py"
+THREAD_ID = "019a2c1e-7b3d-7f10-8a5c-0123456789ab"
 
 
 class BaseCase(unittest.TestCase):
@@ -78,6 +79,7 @@ class ProtocolTests(BaseCase):
         self.assertEqual(result["serverInfo"]["name"], "musey")
         self.assertEqual(result["serverInfo"]["version"], "0.1.0")
         self.assertIn("只读", result["instructions"])
+        self.assertIn("受控动作", result["instructions"])
 
     def test_tools_list(self):
         response = server.handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
@@ -85,13 +87,37 @@ class ProtocolTests(BaseCase):
         names = [tool["name"] for tool in tools]
         self.assertEqual(
             names,
-            ["sessions_list", "session_context", "todo_list", "archive_list", "scheduler_list"],
+            [
+                "sessions_list",
+                "session_context",
+                "todo_list",
+                "archive_list",
+                "scheduler_list",
+                "codex_queue",
+                "codex_archive",
+                "codex_unarchive",
+                "todo_add",
+            ],
         )
+        read_only = {"sessions_list", "session_context", "todo_list", "archive_list", "scheduler_list"}
+        by_name = {tool["name"]: tool for tool in tools}
         for tool in tools:
             self.assertEqual(tool["inputSchema"]["type"], "object")
-            self.assertTrue(tool["annotations"]["readOnlyHint"])
-            self.assertFalse(tool["annotations"]["destructiveHint"])
             self.assertFalse(tool["annotations"]["openWorldHint"])
+            if tool["name"] in read_only:
+                self.assertTrue(tool["annotations"]["readOnlyHint"])
+                self.assertFalse(tool["annotations"]["destructiveHint"])
+            else:
+                self.assertFalse(tool["annotations"]["readOnlyHint"])
+                self.assertIn("destructiveHint", tool["annotations"])
+        self.assertFalse(by_name["codex_queue"]["annotations"]["destructiveHint"])
+        self.assertTrue(by_name["codex_archive"]["annotations"]["destructiveHint"])
+        self.assertFalse(by_name["codex_unarchive"]["annotations"]["destructiveHint"])
+        self.assertFalse(by_name["todo_add"]["annotations"]["destructiveHint"])
+        self.assertEqual(by_name["codex_queue"]["inputSchema"]["required"], ["threadId", "message"])
+        self.assertEqual(by_name["codex_archive"]["inputSchema"]["required"], ["threadId"])
+        self.assertEqual(by_name["codex_unarchive"]["inputSchema"]["required"], ["threadId"])
+        self.assertEqual(by_name["todo_add"]["inputSchema"]["required"], ["title"])
 
     def test_errors_and_notifications(self):
         poke = server.handle_message({"jsonrpc": "2.0", "id": 3, "method": "nope"})
@@ -181,6 +207,44 @@ class StdioTests(BaseCase):
         self.assertNotIn("musey-mcp:", proc.stdout.decode("utf-8"))
         after = sorted(path.relative_to(self.tmp.name) for path in Path(self.tmp.name).rglob("*"))
         self.assertEqual(before, after)
+
+    def test_subprocess_stdio_todo_add(self):
+        requests = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "todo_add", "arguments": {"title": "来自 stdio", "priority": 1}},
+            },
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
+        ]
+        payload = "\n".join(json.dumps(item, ensure_ascii=False) for item in requests) + "\n"
+        env = {
+            "HOME": str(self.home),
+            "HERDR_APP_HOME": str(self.app),
+            "CODEX_HOME": str(self.codex),
+            "PATH": str(self.empty_bin),
+        }
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SERVER_PATH)],
+            input=payload.encode("utf-8"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", errors="replace"))
+        replies = [json.loads(line) for line in proc.stdout.decode("utf-8").splitlines() if line.strip()]
+        self.assertEqual(len(replies), 3)
+        add_result = json.loads(replies[1]["result"]["content"][0]["text"])
+        self.assertTrue(add_result["ok"])
+        self.assertEqual(add_result["task"]["title"], "来自 stdio")
+        tool_names = [tool["name"] for tool in replies[2]["result"]["tools"]]
+        self.assertIn("codex_queue", tool_names)
+        stored = json.loads((self.app / "data" / "musey-todo" / "tasks.json").read_text(encoding="utf-8"))
+        self.assertEqual(stored["tasks"][0]["title"], "来自 stdio")
 
 
 class SessionsListTests(BaseCase):
@@ -597,6 +661,406 @@ class SchedulerListTests(BaseCase):
         self.assertEqual([job["name"] for job in data["jobs"]], ["a"])
         self.assertFalse(data["jobs"][0]["paused"])
         self.assertIn("error", data)
+
+
+class CodexQueueTests(BaseCase):
+    def _proc(self, code=0, stdout="", stderr=""):
+        return subprocess.CompletedProcess(["codex"], code, stdout, stderr)
+
+    def test_rejects_invalid_uuid_and_message(self):
+        for bad in ["", "not-a-uuid", THREAD_ID[:-1], f" {THREAD_ID}", THREAD_ID + "\n", None, 42]:
+            with mock.patch.object(server.subprocess, "run") as run:
+                data = self.call_tool("codex_queue", {"threadId": bad, "message": "hi"})
+            self.assertFalse(data["ok"])
+            self.assertEqual(data["kind"], "invalid")
+            run.assert_not_called()
+        for bad in [None, 42, "", "  \n\t "]:
+            with mock.patch.object(server.subprocess, "run") as run:
+                data = self.call_tool("codex_queue", {"threadId": THREAD_ID, "message": bad})
+            self.assertFalse(data["ok"])
+            self.assertEqual(data["kind"], "invalid")
+            run.assert_not_called()
+        with mock.patch.object(server.subprocess, "run") as run:
+            data = self.call_tool(
+                "codex_queue",
+                {"threadId": THREAD_ID, "message": "x" * (server.MAX_MESSAGE_CHARS + 1)},
+            )
+        self.assertFalse(data["ok"])
+        self.assertIn("太长", data["error"])
+        run.assert_not_called()
+
+        response = server.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "codex_queue", "arguments": {"threadId": "bad", "message": "hi"}},
+            }
+        )
+        self.assertTrue(response["result"]["isError"])
+
+    def test_success_passes_fixed_argv_without_shell(self):
+        proc = self._proc(0, f"Queued message q-1 for thread {THREAD_ID}.\n", "")
+        with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+            server.subprocess, "run", return_value=proc
+        ) as run:
+            data = self.call_tool(
+                "codex_queue",
+                {"threadId": THREAD_ID, "message": "  处理 -这条\n待办  "},
+            )
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["kind"], "queued")
+        self.assertEqual(data["threadId"], THREAD_ID)
+        self.assertEqual(data["queuedId"], "q-1")
+        run.assert_called_once_with(
+            ["/fake/codex", "queue", "--thread", THREAD_ID, "--message=处理 -这条\n待办"],
+            capture_output=True,
+            text=True,
+            timeout=server.CODEX_TIMEOUT_SEC,
+            check=False,
+            shell=False,
+        )
+
+    def test_error_classification_and_no_stderr_leak(self):
+        cases = [
+            ("session is archived", "archived"),
+            ("queue cannot contain more than 100 submissions", "full"),
+            ("direct app-server input is not allowed", "refused"),
+            ("thread/queue/add requires experimentalApi", "unsupported"),
+            ("thread already has an active writer", "busy"),
+            ("thread not found", "missing"),
+        ]
+        for stderr, kind in cases:
+            proc = self._proc(1, "", f"secret sk-123 {stderr}")
+            with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+                server.subprocess, "run", return_value=proc
+            ):
+                data = self.call_tool("codex_queue", {"threadId": THREAD_ID, "message": "hi"})
+            self.assertFalse(data["ok"])
+            self.assertEqual(data["kind"], kind, stderr)
+            self.assertNotIn("sk-123", json.dumps(data, ensure_ascii=False))
+
+        proc = self._proc(2, "", "secret sk-123 random failure")
+        with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+            server.subprocess, "run", return_value=proc
+        ):
+            data = self.call_tool("codex_queue", {"threadId": THREAD_ID, "message": "hi"})
+        self.assertEqual(data["kind"], "failed")
+        self.assertIn("退出码 2", data["error"])
+        self.assertNotIn("sk-123", json.dumps(data, ensure_ascii=False))
+
+        proc = self._proc(0, "done?\n", "")
+        with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+            server.subprocess, "run", return_value=proc
+        ):
+            data = self.call_tool("codex_queue", {"threadId": THREAD_ID, "message": "hi"})
+        self.assertEqual(data["kind"], "unrecognized")
+
+    def test_timeout_and_launch_failures(self):
+        with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+            server.subprocess, "run", side_effect=subprocess.TimeoutExpired(["codex"], 12)
+        ):
+            data = self.call_tool("codex_queue", {"threadId": THREAD_ID, "message": "hi"})
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["kind"], "timeout")
+        self.assertIn("不要重复发送", data["error"])
+
+        with mock.patch.object(server, "_find_codex", return_value=None):
+            data = self.call_tool("codex_queue", {"threadId": THREAD_ID, "message": "hi"})
+        self.assertEqual(data["kind"], "launch")
+
+        with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+            server.subprocess, "run", side_effect=FileNotFoundError("no codex")
+        ):
+            data = self.call_tool("codex_queue", {"threadId": THREAD_ID, "message": "hi"})
+        self.assertEqual(data["kind"], "launch")
+
+    def test_runs_fake_codex_without_shell(self):
+        args_file = Path(self.tmp.name) / "args.json"
+        danger = Path(self.tmp.name) / "pwned"
+        script = self.empty_bin / "codex"
+        script.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            "with open(os.environ['CODEX_ARGS_FILE'], 'w', encoding='utf-8') as handle:\n"
+            "    json.dump(sys.argv[1:], handle)\n"
+            f"print('Queued message q-9 for thread {THREAD_ID}.')\n",
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+        message = f"hi; touch {danger} $(echo x)"
+        with mock.patch.dict(os.environ, {"CODEX_ARGS_FILE": str(args_file)}):
+            data = self.call_tool("codex_queue", {"threadId": THREAD_ID, "message": message})
+        self.assertTrue(data["ok"], data)
+        self.assertEqual(
+            json.loads(args_file.read_text(encoding="utf-8")),
+            ["queue", "--thread", THREAD_ID, f"--message={message}"],
+        )
+        self.assertFalse(danger.exists())
+
+
+class CodexArchiveTests(BaseCase):
+    def test_archive_and_unarchive_run_fixed_commands(self):
+        cases = [
+            ("codex_archive", "archive", True, "archived"),
+            ("codex_unarchive", "unarchive", False, "unarchived"),
+        ]
+        for tool, command, archived, kind in cases:
+            proc = subprocess.CompletedProcess(["codex"], 0, "", "")
+            with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+                server.subprocess, "run", return_value=proc
+            ) as run:
+                data = self.call_tool(tool, {"threadId": THREAD_ID})
+            self.assertTrue(data["ok"], data)
+            self.assertEqual(data["kind"], kind)
+            self.assertEqual(data["threadId"], THREAD_ID)
+            self.assertIs(data["archived"], archived)
+            run.assert_called_once_with(
+                ["/fake/codex", command, THREAD_ID],
+                capture_output=True,
+                text=True,
+                timeout=server.CODEX_TIMEOUT_SEC,
+                check=False,
+                shell=False,
+            )
+
+    def test_rejects_invalid_uuid(self):
+        for bad in [None, "", "not-a-uuid", f" {THREAD_ID}", THREAD_ID + "0", 42]:
+            with mock.patch.object(server.subprocess, "run") as run:
+                data = self.call_tool("codex_archive", {"threadId": bad})
+            self.assertFalse(data["ok"])
+            self.assertEqual(data["kind"], "invalid")
+            run.assert_not_called()
+
+    def test_failures_do_not_echo_stderr(self):
+        proc = subprocess.CompletedProcess(["codex"], 1, "", "secret sk-123 thread not found")
+        with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+            server.subprocess, "run", return_value=proc
+        ):
+            data = self.call_tool("codex_archive", {"threadId": THREAD_ID})
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["kind"], "missing")
+        self.assertNotIn("sk-123", json.dumps(data, ensure_ascii=False))
+
+        proc = subprocess.CompletedProcess(["codex"], 3, "", "secret sk-123 boom")
+        with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+            server.subprocess, "run", return_value=proc
+        ):
+            data = self.call_tool("codex_unarchive", {"threadId": THREAD_ID})
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["kind"], "failed")
+        self.assertIn("恢复归档失败（退出码 3）", data["error"])
+        self.assertNotIn("sk-123", json.dumps(data, ensure_ascii=False))
+
+        with mock.patch.object(server, "_find_codex", return_value="/fake/codex"), mock.patch.object(
+            server.subprocess, "run", side_effect=subprocess.TimeoutExpired(["codex"], 12)
+        ):
+            data = self.call_tool("codex_archive", {"threadId": THREAD_ID})
+        self.assertEqual(data["kind"], "timeout")
+
+        with mock.patch.object(server, "_find_codex", return_value=None):
+            data = self.call_tool("codex_unarchive", {"threadId": THREAD_ID})
+        self.assertEqual(data["kind"], "launch")
+
+
+class TodoAddTests(BaseCase):
+    def _tasks_path(self) -> Path:
+        return self.app / "data" / "musey-todo" / "tasks.json"
+
+    def _write_raw(self, raw) -> None:
+        path = self._tasks_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    def _tmp_files(self) -> list[Path]:
+        return [path for path in self._tasks_path().parent.iterdir() if path.name.endswith(".tmp")]
+
+    def test_creates_store_with_todo_js_schema(self):
+        data = self.call_tool("todo_add", {"title": "  写测试  "})
+        self.assertTrue(data["ok"], data)
+        task = data["task"]
+        self.assertEqual(
+            list(task.keys()),
+            [
+                "id",
+                "title",
+                "notes",
+                "due",
+                "allDay",
+                "priority",
+                "tags",
+                "project",
+                "done",
+                "doneAt",
+                "archived",
+                "createdAt",
+                "updatedAt",
+                "repeat",
+                "subtasks",
+                "agent",
+                "thread",
+            ],
+        )
+        self.assertRegex(task["id"], r"^t[0-9a-z]+$")
+        self.assertEqual(task["title"], "写测试")
+        self.assertEqual(task["notes"], "")
+        self.assertIsNone(task["due"])
+        self.assertIs(task["allDay"], True)
+        self.assertEqual(task["priority"], 0)
+        self.assertEqual(task["tags"], [])
+        self.assertEqual(task["project"], "")
+        self.assertIs(task["done"], False)
+        self.assertIsNone(task["doneAt"])
+        self.assertIs(task["archived"], False)
+        self.assertEqual(task["createdAt"], task["updatedAt"])
+        self.assertEqual(task["repeat"], "")
+        self.assertEqual(task["subtasks"], [])
+        self.assertIsNone(task["agent"])
+        self.assertIsNone(task["thread"])
+
+        stored_text = self._tasks_path().read_text(encoding="utf-8")
+        self.assertTrue(stored_text.endswith("\n"))
+        stored = json.loads(stored_text)
+        self.assertEqual(stored["version"], 1)
+        self.assertEqual(stored["tasks"], [task])
+        self.assertEqual(self.call_tool("todo_list")["tasks"][0]["title"], "写测试")
+
+    def test_all_fields_and_due_parsing(self):
+        data = self.call_tool(
+            "todo_add",
+            {
+                "title": "交报告",
+                "due": "2026-12-29",
+                "priority": 2,
+                "tags": ["#工作", " 工作 ", "紧急"],
+                "project": " 客户 ",
+                "notes": " 带合同 ",
+            },
+        )
+        self.assertTrue(data["ok"], data)
+        task = data["task"]
+        self.assertEqual(task["due"], int(datetime(2026, 12, 29, 0, 0).timestamp() * 1000))
+        self.assertIs(task["allDay"], True)
+        self.assertEqual(task["priority"], 2)
+        self.assertEqual(task["tags"], ["工作", "紧急"])
+        self.assertEqual(task["project"], "客户")
+        self.assertEqual(task["notes"], "带合同")
+
+        data = self.call_tool("todo_add", {"title": "开会", "due": "2026-12-29 15:30"})
+        self.assertEqual(
+            data["task"]["due"],
+            int(datetime(2026, 12, 29, 15, 30).timestamp() * 1000),
+        )
+        self.assertIs(data["task"]["allDay"], False)
+
+        ms = int(datetime(2026, 12, 29, 15, 30).timestamp() * 1000)
+        data = self.call_tool("todo_add", {"title": "时间戳", "due": ms})
+        self.assertEqual(data["task"]["due"], ms)
+        self.assertIs(data["task"]["allDay"], False)
+
+    def test_preserves_existing_tasks_and_unknown_fields(self):
+        existing = {
+            "id": "old-1",
+            "title": "旧任务",
+            "notes": "原样",
+            "due": 123,
+            "allDay": False,
+            "priority": 3,
+            "tags": ["x"],
+            "project": "p",
+            "done": False,
+            "doneAt": None,
+            "archived": False,
+            "createdAt": 1,
+            "updatedAt": 2,
+            "repeat": "week",
+            "subtasks": [{"id": "s1", "title": "子", "done": True}],
+            "agent": {"at": 9, "confirmed": False},
+            "thread": {"id": "tid", "name": "会话"},
+            "customField": {"keep": True},
+        }
+        self._write_raw({"version": 2, "uiState": {"view": "today"}, "tasks": [existing, None, "bad"]})
+        data = self.call_tool("todo_add", {"title": "新任务"})
+        self.assertTrue(data["ok"], data)
+        stored = json.loads(self._tasks_path().read_text(encoding="utf-8"))
+        self.assertEqual(stored["version"], 2)
+        self.assertEqual(stored["uiState"], {"view": "today"})
+        self.assertEqual(stored["tasks"][0]["title"], "新任务")
+        self.assertEqual(stored["tasks"][1], existing)
+        self.assertIsNone(stored["tasks"][2])
+        self.assertEqual(stored["tasks"][3], "bad")
+        self.assertEqual(self._tmp_files(), [])
+
+        self._write_raw({"version": 1, "extra": "keep"})
+        data = self.call_tool("todo_add", {"title": "缺 tasks"})
+        self.assertTrue(data["ok"], data)
+        stored = json.loads(self._tasks_path().read_text(encoding="utf-8"))
+        self.assertEqual(stored["extra"], "keep")
+        self.assertEqual(len(stored["tasks"]), 1)
+
+    def test_refuses_corrupt_store_without_overwriting(self):
+        for raw in ["{bad", "[]", json.dumps({"version": 1, "tasks": {}})]:
+            self._write_raw(raw)
+            before = self._tasks_path().read_bytes()
+            data = self.call_tool("todo_add", {"title": "x"})
+            self.assertFalse(data["ok"])
+            self.assertEqual(self._tasks_path().read_bytes(), before)
+        self._tasks_path().write_bytes(b"\xff\xfe")
+        before = self._tasks_path().read_bytes()
+        data = self.call_tool("todo_add", {"title": "x"})
+        self.assertFalse(data["ok"])
+        self.assertEqual(self._tasks_path().read_bytes(), before)
+
+    def test_validates_arguments_and_limits(self):
+        cases = [
+            ({}, "标题"),
+            ({"title": "   "}, "标题"),
+            ({"title": "x" * (server.MAX_TODO_TITLE + 1)}, "太长"),
+            ({"title": "x", "priority": 4}, "priority"),
+            ({"title": "x", "priority": -1}, "priority"),
+            ({"title": "x", "priority": True}, "priority"),
+            ({"title": "x", "priority": "2"}, "priority"),
+            ({"title": "x", "tags": "工作"}, "tags"),
+            ({"title": "x", "tags": [1]}, "tags"),
+            ({"title": "x", "tags": ["t"] * (server.MAX_TODO_TAGS + 1)}, "标签太多"),
+            ({"title": "x", "tags": ["x" * (server.MAX_TODO_TAG_CHARS + 1)]}, "标签太长"),
+            ({"title": "x", "project": "p" * (server.MAX_TODO_PROJECT + 1)}, "project"),
+            ({"title": "x", "notes": "n" * (server.MAX_TODO_NOTES + 1)}, "备注"),
+            ({"title": "x", "notes": 5}, "notes"),
+            ({"title": "x", "due": "明天"}, "due"),
+            ({"title": "x", "due": "2026-02-30"}, "due"),
+            ({"title": "x", "due": 1798500000}, "due"),
+            ({"title": "x", "due": True}, "due"),
+        ]
+        for args, needle in cases:
+            data = self.call_tool("todo_add", args)
+            self.assertFalse(data["ok"], args)
+            self.assertIn(needle, data["error"], args)
+        self.assertFalse(self._tasks_path().exists())
+
+    def test_regenerates_duplicate_id(self):
+        self._write_raw({"version": 1, "tasks": [{"id": "dup", "title": "旧"}]})
+        with mock.patch.object(server, "_new_todo_id", side_effect=["dup", "fresh"]):
+            data = self.call_tool("todo_add", {"title": "新"})
+        self.assertTrue(data["ok"], data)
+        self.assertEqual(data["task"]["id"], "fresh")
+        data = self.call_tool("todo_add", {"title": "另一个"})
+        self.assertTrue(data["ok"], data)
+        stored = json.loads(self._tasks_path().read_text(encoding="utf-8"))
+        ids = [task["id"] for task in stored["tasks"] if isinstance(task, dict)]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_write_failure_keeps_original_and_cleans_temp(self):
+        self._write_raw({"version": 1, "tasks": [{"id": "a", "title": "旧"}]})
+        before = self._tasks_path().read_bytes()
+        with mock.patch.object(server.os, "replace", side_effect=OSError("disk full")):
+            data = self.call_tool("todo_add", {"title": "新"})
+        self.assertFalse(data["ok"])
+        self.assertEqual(self._tasks_path().read_bytes(), before)
+        self.assertEqual(self._tmp_files(), [])
 
 
 if __name__ == "__main__":
