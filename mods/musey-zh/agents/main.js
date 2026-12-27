@@ -2,7 +2,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, notify, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -92,8 +92,8 @@ export default class Agents extends View {
     if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
-    // 「已搞定」分区：跟 T3 Code 的 Settled 一样，默认收起、记住展开状态。
-    this.settledOpen = localStorage.getItem("settledOpen") === "1";
+    // 「已归档」分区：默认收起，记住展开状态。
+    this.archiveOpen = localStorage.getItem("archiveOpen") === "1";
     cx.timer.every(30000, (cx) => cx.notify());
   }
 
@@ -168,17 +168,16 @@ export default class Agents extends View {
         .when(s.id === on, (el) => el.child(svg("mods/musey-zh-workspace-chrome/check.svg").size(14).flex_none().text_color(t.foreground)))));
   }
 
-  // 「已搞定」分区（照 T3 Code 的 Settled 底部分区）：收起的标签页放在侧边栏最底下，
-  // 计数常驻、默认折叠；点开可以恢复并打开（tab.unsettle + tab.select），终端一直没停。
-  settledShelf(t, rows, leads) {
-    const open = this.settledOpen && rows.length > 0;
+  // 「已归档」分区：放到最底下的真归档（快照 + 关终端 + 可恢复），读 musey-archive 的记录。
+  archiveShelf(t, rows) {
+    const open = this.archiveOpen && rows.length > 0;
     const now = Date.now();
     return v_flex()
       .flex_none()
       .border_t(1)
       .border_color(t.border)
       .child(h_flex()
-        .id("settled-header")
+        .id("archived-header")
         .h(36)
         .px(16)
         .gap(6)
@@ -186,48 +185,67 @@ export default class Agents extends View {
         .items_center()
         .when(rows.length > 0, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
         .when(rows.length > 0, (el) => el.on_click((_e, cx) => {
-          this.settledOpen = !this.settledOpen;
-          localStorage.setItem("settledOpen", this.settledOpen ? "1" : "0");
+          this.archiveOpen = !this.archiveOpen;
+          localStorage.setItem("archiveOpen", this.archiveOpen ? "1" : "0");
           cx.notify();
         }))
         .child(svg(`mods/musey-zh-workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim))
-        .child(div().text_size(11.5).font_medium().text_color(t.dim).tooltip("已搞定：收起来的会话，还在后台运行；点开恢复").child("已搞定"))
+        .child(div().text_size(11.5).font_medium().text_color(t.dim).tooltip("已归档：终端已关闭、内存已释放；点开恢复会重新拉起并 resume 会话").child("已归档"))
         .child(div().text_size(11).text_color(t.dim).child(String(rows.length)))
         .child(div().flex_1()))
       .when(open, (el) => el.child(v_flex()
-        .id("settled-list")
+        .id("archived-list")
         .max_h(232)
         .px(8)
         .pb(8)
         .gap(2)
         .overflow_y_scrollbar()
-        .children(rows.map(({ tab, space }) => {
-          const lead = leads.get(tab.id);
-          const pic = icon(lead?.program, 14, t.foreground);
-          return h_flex()
-            .id(`settled-${tab.id}`)
-            .h(30)
-            .px(8)
-            .gap(8)
-            .rounded(8)
-            .flex_none()
-            .items_center()
-            .cursor_pointer()
-            .hover((s) => s.bg(t.hover))
-            .tooltip("点击恢复并打开")
-            .on_click(() => {
-              run("tab.unsettle", { id: tab.id });
-              run("tab.select", { id: tab.id });
-            })
-            .on_mouse_down("right", (_e, cx) => {
-              cx.stop_propagation();
-              openOverlay({ mod: "musey-zh-menu", kind: "popup", width: 210, props: { tab: "tab", target: { id: tab.id, space: space.id } } });
-            })
-            .when(Boolean(pic), (el) => el.child(div().flex_none().child(pic)))
-            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(title(tab, lead)))
-            .when(Boolean(space.name) && space.name !== "~", (el) => el.child(div().flex_none().max_w(80).truncate().text_size(10.5).text_color(t.dim).child(space.name)))
-            .when(tab.settled_at != null, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(duration(now - tab.settled_at))));
-        }))));
+        .children(rows.map((it) => h_flex()
+          .id(`archived-${it.id}`)
+          .h(30)
+          .px(8)
+          .gap(8)
+          .rounded(8)
+          .flex_none()
+          .items_center()
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hover))
+          .tooltip("点击恢复：重新打开终端并 resume 会话")
+          .on_click(() => run(`musey-archive.restore-${it.id}`))
+          .on_mouse_down("right", (_e, cx) => {
+            cx.stop_propagation();
+            openOverlay({ mod: "musey-zh-agents", kind: "popup", width: 180, height: 80, props: { archiveItem: it.id } });
+          })
+          .child(svg("mods/workspace-chrome/archive.svg").size(13).flex_none().text_color(t.dim))
+          .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(it.title || it.tabName || ""))
+          .when(Boolean(it.spaceNamed) && Boolean(it.spaceName), (el) => el.child(div().flex_none().max_w(70).truncate().text_size(10.5).text_color(t.dim).child(it.spaceName)))
+          .when(it.at, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(duration(now - it.at))))))));
+  }
+
+  archiveItemMenu(t) {
+    const id = props().archiveItem;
+    const close = () => closeOverlay(props().overlay);
+    const row = (label, command) => h_flex()
+      .id(`ai-${label}`)
+      .h(31)
+      .px(8)
+      .gap(8)
+      .rounded(7)
+      .items_center()
+      .text_color(t.foreground)
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => {
+        close();
+        run(command);
+      })
+      .child(div().flex_1().child(label));
+    return v_flex()
+      .w_full()
+      .p(5)
+      .bg(t.popover)
+      .text_size(12.8)
+      .child(row("恢复", `musey-archive.restore-${id}`))
+      .child(row("删除归档记录", `musey-archive.discard-${id}`));
   }
 
   peek(addr) {
@@ -288,12 +306,12 @@ export default class Agents extends View {
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
+    if (props()?.archiveItem) return this.archiveItemMenu(t);
     const collapsed = narrow();
     const sort = sortOf();
-    const tabById = new Map(spaces().flatMap((s) => (s.tabs ?? []).map((tab) => [tab.id, tab])));
-    const settled = spaces().flatMap((space) => (space.tabs ?? []).filter((tab) => tab.settled).map((tab) => ({ tab, space })));
-    // 已搞定的标签页从「正在用的会话」里收走，放进侧边栏底部的「已搞定」；还在后台跑。
-    let list = agents().filter((a) => !tabById.get(a.tab)?.settled);
+    const archivedRaw = shared("musey.archive");
+    const archived = Array.isArray(archivedRaw) ? archivedRaw : [];
+    let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     this.migratePins(all);
@@ -418,13 +436,11 @@ export default class Agents extends View {
         .text_color(t.dim)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip("搞定（收进「已搞定」，继续运行）")
+        .tooltip("归档（关闭终端、释放内存，可随时恢复）")
         .on_click((_e, cx) => {
           cx.stop_propagation();
           this.hovered = null;
-          run("tab.settle", { id: a.tab });
-          notify({ title: "已搞定", body: `${label(a)} · 点击撤销`, timeout: 5000,
-            action: { name: "tab.unsettle", args: { id: a.tab } } });
+          run(`musey-archive.archive-tab-${a.tab}`);
           cx.notify();
         })
         .child(svg("mods/workspace-chrome/archive.svg").size(13));
@@ -542,12 +558,12 @@ export default class Agents extends View {
       )
       .when(list.length === 0 && !collapsed, (el) =>
         el.child(div().px(12).text_size(12).text_color(t.dim)
-          .child(settled.length
-            ? `没有正在用的代理。已搞定 ${settled.length} 个会话，在下面「已搞定」里。`
+          .child(archived.length
+            ? `没有正在用的代理。已归档 ${archived.length} 个会话，在下面「已归档」里。`
             : "还没有代理状态。代理报告状态后会出现在这里。旧版本和 tmux 里的代理可能不会显示。")),
       )
       .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows))
-      .when(!collapsed, (el) => el.child(this.settledShelf(t, settled, leads)))
+      .when(!collapsed, (el) => el.child(this.archiveShelf(t, archived)))
       .when(collapsed, (el) =>
         el.child(
           h_flex()

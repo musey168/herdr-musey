@@ -42,6 +42,7 @@ install_mod "$REPO/mods/musey-auto-title" auto-title
 install_mod "$REPO/mods/musey-monitor" musey-monitor
 install_mod "$REPO/mods/herdr-scheduler" herdr-scheduler
 install_mod "$REPO/mods/musey-todo" musey-todo
+install_mod "$REPO/mods/musey-archive" musey-archive
 
 for dir in "$REPO"/mods/musey-quiet/*/; do
 	[ -f "$dir/mod.json" ] || continue

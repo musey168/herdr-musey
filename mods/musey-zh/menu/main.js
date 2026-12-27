@@ -5,7 +5,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec, notify } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -56,15 +56,12 @@ function items(p, git) {
       ];
     }
     case "tab":
-      // 搞定：Herdr 自带的 tab.settle——从标签栏收起来，进侧边栏「已搞定」，终端和 agent 继续跑。
+      // 归档：musey-archive 快照会话后关掉终端释放内存，之后在侧边栏「已归档」里恢复。
       {
-        const tab = spaces().flatMap((s) => s.tabs ?? []).find((c) => c.id === tg.id);
         return [
           ["重命名", "tab.rename", { id: tg.id }],
           ["新建标签页", "tab.new", { space: tg.space }],
-          ...(tab?.settled
-            ? [["取消搞定", "tab.unsettle", { id: tg.id }]]
-            : [["搞定（收进「已搞定」，继续运行）", "tab.settle", { id: tg.id }]]),
+          ["归档（关闭终端，可恢复）", `musey-archive.archive-tab-${tg.id}`],
           ["关闭", "tab.close", { id: tg.id }],
         ];
       }
@@ -88,7 +85,7 @@ function items(p, git) {
 }
 
 function menuIcon(command, args) {
-  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command.endsWith(".settle") || command.endsWith(".unsettle") ? "archive" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
+  const name = command.startsWith("musey-archive.") ? "archive" : command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -168,10 +165,6 @@ export default class Menu extends View {
     if (!it) return;
     closeOverlay(props()?.overlay);
     if (it[1] === "worktree") openOverlay({ mod: "musey-zh-worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
-    else if (it[1] === "tab.settle") {
-      run(it[1], it[2]);
-      notify({ title: "已搞定", body: "点击撤销", timeout: 5000, action: { name: "tab.unsettle", args: { id: it[2].id } } });
-    }
     else run(it[1], it[2]);
   }
 

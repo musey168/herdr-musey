@@ -189,7 +189,7 @@ export default class Tabs extends View {
     const close = () => closeOverlay(props().overlay);
     const allPanes = panes();
     const tabs = (spaces().find(s => s.active)?.tabs ?? []).filter(tab => this.menu.ids.includes(tab.id));
-    const pick = tab => { close(); if (tab.settled) run("tab.unsettle", { id: tab.id }); run("tab.select", { id: tab.id }); };
+    const pick = tab => { close(); run("tab.select", { id: tab.id }); };
     return v_flex().id("hidden-tabs").track_focus(this.menu.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
       .when(tabs.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.menu.scroll))
       .on_key_down((e, cx) => {
@@ -220,10 +220,7 @@ export default class Tabs extends View {
     const t = theme();
     if (this.menu) return this.renderMenu(t);
     const space = spaces().find(p => p.active);
-    // 已搞定（tab.settle）的标签页不在标签栏露出，收进「已搞定」里；它还在后台跑。
-    // 唯独当前正在看的那个标签页永远留在标签栏——不然它连标题和 × 都没了。
-    const settled = (space?.tabs ?? []).filter(tab => tab.settled);
-    const shown = (space?.tabs ?? []).filter(tab => !tab.settled || tab.active);
+    const shown = space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes();
@@ -299,7 +296,6 @@ export default class Tabs extends View {
         .when(!squeeze && Boolean(c.zoomed), el => el.child(svg("mods/musey-zh-pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))
         .when(!squeeze && c.status === "working", el => el.child(svg("mods/musey-zh-workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(!squeeze && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .when(!squeeze && c.settled, el => el.child(div().flex_none().tooltip("已搞定（仍在后台运行）").child(svg("mods/workspace-chrome/archive.svg").size(12).text_color(t.dim))))
         .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))
           .accessibility_label("关闭标签页").tooltip("关闭标签页")
           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/musey-zh-pane/close.svg").size(12))));
@@ -371,13 +367,6 @@ export default class Tabs extends View {
         .when(hiddenLeft.length > 0, el => el.child(fade("left")))
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
-      .when(settled.length > 0, el => el.child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
-        .child(h_flex().id("tabs-archived").h(22).ml(4).px(7).gap(4).items_center().rounded(11).text_size(11.5).font_medium()
-          .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-          .accessibility_label(`已搞定 ${settled.length} 个标签页`).tooltip("已搞定（仍在后台运行）· 点击查看")
-          .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "musey-zh-sheet-tabs", kind: "popup", width: 220,
-            height: Math.min(310, settled.length * 31 + 10), props: { hidden: settled.map(tab => tab.id) } }))
-          .child(svg("mods/workspace-chrome/archive.svg").size(12)).child(`已搞定 ${settled.length}`))))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
         .child(button("tab-new", svg("mods/musey-zh-workspace-chrome/plus.svg").size(15), "新建标签页", () => openOverlay({ mod: "musey-zh-new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
