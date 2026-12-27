@@ -21,9 +21,106 @@ function clock(text) {
 
 // { every: "5m" } | { daily: "09:00" } | { weekdays: "09:00" } | { days: [1, 3], at: "09:00" }
 // (days: 0 = Sunday) as { every: ms } or { days, at: minutes }.
+function fieldValues(text, min, max, names = null) {
+  const out = new Set();
+  const one = (s) => {
+    const v = /^\d+$/.test(s) ? Number(s) : names ? names[s.toUpperCase()] : undefined;
+    if (v == null) throw new Error(`bad cron field "${text}"`);
+    return v;
+  };
+  for (const part of String(text).split(",")) {
+    if (!part) throw new Error(`bad cron field "${text}"`);
+    const [range, stepText] = part.split("/");
+    const step = stepText == null ? 1 : Number(stepText);
+    if (!Number.isInteger(step) || step <= 0) throw new Error(`bad cron step "${part}"`);
+    let a, b;
+    if (range === "*") { a = min; b = max; }
+    else if (range.includes("-")) { const [x, y] = range.split("-"); a = one(x); b = one(y); }
+    else { a = b = one(range); }
+    if (a < min || b > max || a > b) throw new Error(`cron value out of range "${part}"`);
+    for (let x = a; x <= b; x += step) out.add(x);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+function parseCron(text) {
+  const parts = String(text).trim().split(/\s+/);
+  if (parts.length !== 5) throw new Error("cron needs five fields: minute hour day month weekday");
+  const dowNames = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+  const minutes = fieldValues(parts[0], 0, 59);
+  const hours = fieldValues(parts[1], 0, 23);
+  const doms = fieldValues(parts[2], 1, 31);
+  const months = fieldValues(parts[3], 1, 12);
+  const dows = [...new Set(fieldValues(parts[4], 0, 7, dowNames).map((d) => (d === 7 ? 0 : d)))].sort((a, b) => a - b);
+  const domRestricted = parts[2].trim() !== "*";
+  const dowRestricted = parts[4].trim() !== "*";
+  return { minutes, hours, doms, months, dows, domRestricted, dowRestricted, text: parts.join(" ") };
+}
+
+function cronDayMatches(p, date) {
+  if (!p.months.includes(date.getMonth() + 1)) return false;
+  const domOk = p.doms.includes(date.getDate());
+  const dowOk = p.dows.includes(date.getDay());
+  if (p.domRestricted && p.dowRestricted) return domOk || dowOk;
+  if (p.domRestricted) return domOk;
+  if (p.dowRestricted) return dowOk;
+  return true;
+}
+
+function cronNext(p, after) {
+  const first = new Date(after);
+  first.setSeconds(0, 0);
+  const start = first.getTime() + 60_000;
+  const d = new Date(start);
+  for (let days = 0; days < 366 * 4; days++) {
+    if (!p.months.includes(d.getMonth() + 1)) {
+      d.setMonth(d.getMonth() + 1, 1);
+      d.setHours(0, 0, 0, 0);
+      continue;
+    }
+    if (!cronDayMatches(p, d)) {
+      d.setDate(d.getDate() + 1);
+      d.setHours(0, 0, 0, 0);
+      continue;
+    }
+    const startH = d.getHours(), startM = d.getMinutes();
+    for (const h of p.hours) {
+      if (h < startH) continue;
+      for (const m of p.minutes) {
+        if (h === startH && m < startM) continue;
+        const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, 0, 0).getTime();
+        if (t >= start) return t;
+      }
+    }
+    d.setDate(d.getDate() + 1);
+    d.setHours(0, 0, 0, 0);
+  }
+  throw new Error("cron has no next run within four years");
+}
+
+function cronPrev(p, before) {
+  const d = new Date(before);
+  d.setSeconds(0, 0);
+  const end = d.getTime();
+  for (let days = 0; days < 366 * 4; days++) {
+    if (p.months.includes(d.getMonth() + 1) && cronDayMatches(p, d)) {
+      for (const h of [...p.hours].reverse()) {
+        for (const m of [...p.minutes].reverse()) {
+          const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, 0, 0).getTime();
+          if (t <= end) return t;
+        }
+      }
+    }
+    d.setDate(d.getDate() - 1);
+    d.setHours(23, 59, 0, 0);
+  }
+  throw new Error("cron has no previous run within four years");
+}
+
 export function parse(s) {
   if (!s || typeof s !== "object") throw new Error("schedule is missing");
   if (s.every != null) return { every: duration(s.every) };
+  if (s.cron != null) return { cron: parseCron(s.cron) };
   if (s.daily != null) return { days: [0, 1, 2, 3, 4, 5, 6], at: clock(s.daily) };
   if (s.weekdays != null) return { days: [1, 2, 3, 4, 5], at: clock(s.weekdays) };
   if (Array.isArray(s.days) && s.days.length && s.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6))
@@ -43,6 +140,7 @@ function day(p, now, offset) {
 // hour in most time zones; for a time of day use daily.
 export function slot(p, now) {
   if (p.every) return Math.floor(now / p.every) * p.every;
+  if (p.cron) return cronPrev(p.cron, now);
   for (let i = 0; i <= 7; i++) {
     const t = day(p, now, -i);
     if (t != null && t <= now) return t;
@@ -52,10 +150,21 @@ export function slot(p, now) {
 // The first scheduled time after `now`.
 export function next(p, now) {
   if (p.every) return slot(p, now) + p.every;
+  if (p.cron) return cronNext(p.cron, now);
   for (let i = 0; i <= 7; i++) {
     const t = day(p, now, i);
     if (t != null && t > now) return t;
   }
+}
+
+export function nextN(p, now, n = 3) {
+  const out = [];
+  let at = now;
+  for (let i = 0; i < n; i++) {
+    at = next(p, at);
+    out.push(at);
+  }
+  return out;
 }
 
 // What to do about the current slot, given the last slot this bot was seen at:
@@ -123,6 +232,7 @@ export function describe(p) {
     const u = ["d", "h", "m"].find((k) => p.every % UNIT[k] === 0);
     return `every ${p.every / UNIT[u]}${u}`;
   }
+  if (p.cron) return `cron ${p.cron.text}`;
   const days = p.days.join(""), at = `${pad2(Math.floor(p.at / 60))}:${pad2(p.at % 60)}`;
   return `${days === "0123456" ? "daily" : days === "12345" ? "weekdays" : p.days.map((d) => DAY[d]).join(", ")} ${at}`;
 }

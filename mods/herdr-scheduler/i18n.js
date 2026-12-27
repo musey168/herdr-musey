@@ -50,7 +50,14 @@ const KO = {
   "{0} rounds, nothing new since {1}": "{1}부터 {0}회 확인, 새 항목 없음",
   "Keep history": "이력 보관", "keepHistory is whole days, like 30d": "이력 보관 기간은 30d처럼 일 단위로 씁니다",
   // The form
-  "Name": "이름", "About": "설명", "Repeat": "반복", "Daily": "매일", "Weekdays": "평일", "Days": "요일 선택", "Every": "간격",
+  "Name": "이름", "About": "설명", "Repeat": "반복", "Daily": "매일", "Weekdays": "평일", "Days": "요일 선택", "Every": "간격", "Cron": "크론",
+  "Cron (minute hour day month weekday)": "크론 (분 시 일 월 요일)", "Next three runs": "다음 실행 3번", "today": "오늘", "tomorrow": "내일",
+  "Timeout": "제한 시간", "End a run that is still going after this long.": "이 시간이 지나도 실행 중이면 끝냅니다.",
+  "none, or 30m": "없음 또는 30m", "Search schedules": "스케줄 검색", "Pause all": "모두 일시 정지", "Resume all": "모두 재개",
+  "No schedules match.": "맞는 스케줄이 없습니다.", "{0} timed out": "{0} 시간 초과", "it ran longer than {0}": "{0}보다 오래 걸려 끝냈습니다",
+  "cron needs five fields: minute hour day month weekday": "크론은 다섯 칸이 필요합니다: 분 시 일 월 요일",
+  "cron has no next run within four years": "4년 안에 다음 크론 실행 시각이 없습니다",
+  "cron has no previous run within four years": "4년 안에 이전 크론 실행 시각이 없습니다",
   "Mo": "월", "Tu": "화", "We": "수", "Th": "목", "Fr": "금", "Sa": "토", "Su": "일",
   "Interval (5m, 2h, 1d)": "간격 (5m, 2h, 1d)", "Time (24h)": "시각 (24시간)", "Catch up a missed run within": "놓친 실행을 따라잡을 시간",
   "Folder": "폴더", "Run here": "여기서 실행", "Repository": "저장소", "This repository": "이 저장소", "Check out": "체크아웃",
@@ -100,6 +107,7 @@ const KO_PATTERNS = [
   // A schedule as schedule.js describes it
   [/^every (\d+)m$/, "$1분마다"], [/^every (\d+)h$/, "$1시간마다"], [/^every (\d+)d$/, "$1일마다"],
   [/^daily (\d\d:\d\d)$/, "매일 $1"], [/^weekdays (\d\d:\d\d)$/, "평일 $1"],
+  [/^timed out after (.*)$/, "시간 초과: $1"],
 ];
 const KO_DAYS = { Sun: "일", Mon: "월", Tue: "화", Wed: "수", Thu: "목", Fri: "금", Sat: "토" };
 
@@ -143,7 +151,14 @@ const ZH = {
   "checked": "已检查", "kept {0} days": "保留 {0} 天", "All history": "全部历史", "History of {0}": "{0} 的历史",
   "{0} rounds, nothing new since {1}": "检查了 {0} 轮，{1} 之后没有新增",
   "Keep history": "历史保留", "keepHistory is whole days, like 30d": "keepHistory 填整天数，比如 30d",
-  "Name": "名称", "About": "说明", "Repeat": "重复", "Daily": "每天", "Weekdays": "工作日", "Days": "指定星期", "Every": "间隔",
+  "Name": "名称", "About": "说明", "Repeat": "重复", "Daily": "每天", "Weekdays": "工作日", "Days": "指定星期", "Every": "间隔", "Cron": "Cron",
+  "Cron (minute hour day month weekday)": "Cron 表达式（分 时 日 月 周）", "Next three runs": "接下来三次运行", "today": "今天", "tomorrow": "明天",
+  "Timeout": "超时", "End a run that is still going after this long.": "过了这个时间还没跑完，就结束这次运行。",
+  "none, or 30m": "不限制，或填 30m", "Search schedules": "搜索定时任务", "Pause all": "全部暂停", "Resume all": "全部恢复",
+  "No schedules match.": "没有匹配的定时任务。", "{0} timed out": "{0} 超时", "it ran longer than {0}": "跑了超过 {0} 被结束",
+  "cron needs five fields: minute hour day month weekday": "Cron 需要五个字段：分 时 日 月 周",
+  "cron has no next run within four years": "这个 Cron 表达式四年内没有下一次运行",
+  "cron has no previous run within four years": "这个 Cron 表达式四年内没有上一次运行",
   "Mo": "一", "Tu": "二", "We": "三", "Th": "四", "Fr": "五", "Sa": "六", "Su": "日",
   "Interval (5m, 2h, 1d)": "间隔（5m、2h、1d）", "Time (24h)": "时间（24 小时制）", "Catch up a missed run within": "晚多少以内还补跑",
   "Folder": "文件夹", "Run here": "就在这里运行", "Repository": "仓库", "This repository": "这个仓库", "Check out": "要检出什么",
@@ -189,6 +204,7 @@ const ZH_PATTERNS = [
   [/^ctx\.(\w+) works in handle only$/, "ctx.$1 只能在 handle 里用"],
   [/^every (\d+)m$/, "每 $1 分钟"], [/^every (\d+)h$/, "每 $1 小时"], [/^every (\d+)d$/, "每 $1 天"],
   [/^daily (\d\d:\d\d)$/, "每天 $1"], [/^weekdays (\d\d:\d\d)$/, "工作日 $1"],
+  [/^timed out after (.*)$/, "已超时：$1"],
 ];
 const ZH_DAYS = { Sun: "日", Mon: "一", Tue: "二", Wed: "三", Thu: "四", Fri: "五", Sat: "六" };
 const DAY_LABEL = { ko: (d) => KO_DAYS[d], zh: (d) => `周${ZH_DAYS[d]}` };

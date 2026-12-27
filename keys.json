@@ -27,6 +27,13 @@
         "stack": "panel-body",
         "child": "scheduler"
       }
+    },
+    "cmd-shift-t": {
+      "command": "layout.select",
+      "args": {
+        "stack": "panel-body",
+        "child": "todos"
+      }
     }
   }
 }

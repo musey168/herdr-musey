@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { duration, parse, slot, next, due, describe, items, remember, dayFile, keepDays, expired, rows, fold, working, still, settled } from "./schedule.js";
+import { duration, parse, slot, next, nextN, due, describe, items, remember, dayFile, keepDays, expired, rows, fold, working, still, settled } from "./schedule.js";
 
 // Local-time dates, so the cases hold in any time zone. 2026-11-12 is a Thursday.
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m).getTime();
@@ -43,6 +43,37 @@ test("slot and next: every", () => {
   assert.equal(slot(p, now) % (5 * MIN), 0);
   assert.ok(slot(p, now) <= now && now - slot(p, now) < 5 * MIN);
   assert.equal(next(p, now), slot(p, now) + 5 * MIN);
+});
+
+test("cron: five fields, steps, ranges and names", () => {
+  const every5 = parse({ cron: "*/5 * * * *" });
+  assert.equal(next(every5, at(12, 9, 2)), at(12, 9, 5));
+  assert.equal(slot(every5, at(12, 9, 2)), at(12, 9, 0));
+  assert.deepEqual(nextN(every5, at(12, 9, 2), 3), [at(12, 9, 5), at(12, 9, 10), at(12, 9, 15)]);
+
+  const work = parse({ cron: "0 9 * * 1-5" }); // 12 Nov 2026 is a Thursday
+  assert.equal(next(work, at(12, 10)), at(13, 9));
+  assert.equal(next(work, at(13, 10)), at(16, 9)); // Friday -> Monday
+  assert.equal(slot(work, at(15, 12)), at(13, 9)); // Sunday -> Friday
+  assert.equal(describe(work), "cron 0 9 * * 1-5");
+
+  const named = parse({ cron: "30 8 * * MON-FRI" });
+  assert.equal(next(named, at(12, 9)), at(13, 8, 30));
+  assert.equal(next(parse({ cron: "0 9 * * 7" }), at(12, 10)), at(15, 9)); // 7 is Sunday too
+  assert.equal(next(parse({ cron: "0 9 1 * *" }), at(2, 10)), new Date(2026, 11, 1, 9, 0).getTime()); // 1 Dec
+  assert.equal(next(parse({ cron: "0 0 15 1,7 *" }), at(12, 10)), new Date(2027, 0, 15, 0, 0).getTime());
+});
+
+test("cron: day of month and weekday both set means either", () => {
+  const p = parse({ cron: "0 9 1 * 1" }); // the 1st, or any Monday
+  assert.equal(next(p, at(1, 10)), at(2, 9)); // Sunday 1 Nov 10:00 -> Monday 2 Nov
+  assert.equal(next(parse({ cron: "0 9 * * 1" }), at(2, 10)), at(9, 9));
+});
+
+test("cron: bad input is reported, not guessed at", () => {
+  for (const bad of ["* * * *", "* * * * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "* * * * 8",
+    "*/0 * * * *", "5-1 * * * *", "x * * * *", "* * * * MONDAY", ""])
+    assert.throws(() => parse({ cron: bad }), /cron|bad|out of range/);
 });
 
 test("due", () => {
