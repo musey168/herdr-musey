@@ -1,6 +1,6 @@
-# herdr-musey
+# musey-workbench
 
-Herdr.app 的自用工作台：一套叫 `musey` 的布局，加上本机监控、定时任务、待办、会话归档和中文界面。
+musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时任务、待办、会话归档、中文界面，以及可一键还原的 Codex 配置。
 
 ![musey 布局（深色）](assets/overview-dark.png)
 
@@ -69,8 +69,8 @@ Herdr.app 的自用工作台：一套叫 `musey` 的布局，加上本机监控�
 需要 Herdr.app（带 `hc`）和 `python3`；监控的本地读数用的是 macOS 的命令；有 Go 才会编译 auto-title 的二进制。
 
 ```sh
-git clone https://github.com/musey168/herdr-musey.git
-cd herdr-musey
+git clone https://github.com/musey168/musey-workbench.git
+cd musey-workbench
 sh install.sh
 ```
 
@@ -89,6 +89,17 @@ herdr-app do layout.switch '{"name":"musey"}'
 ```
 
 自动标题的常驻服务要自己注册一次：`herdr-auto-title desktop install`；它的开关是 `cmd-alt-t`。
+
+## Codex 配置
+
+`codex/` 里是脱敏后的 Codex 全局配置：`config.toml` 模板、全局 `AGENTS.md`、hooks、`scope-guard` skill、模型目录。换电脑时能一键还原：
+
+```sh
+sh codex/install.sh --dry-run
+sh codex/install.sh
+```
+
+说明见 [codex/README.md](codex/README.md)。
 
 ## 许可
 
