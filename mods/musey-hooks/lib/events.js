@@ -8,6 +8,7 @@ export const MAX_LAST_MESSAGE = 200;
 export const MAX_LAST_PROMPT = 200;
 export const MAX_SUBAGENTS = 20;
 export const MAX_PENDING = 50;
+export const MAX_PLANS = 20;
 export const NOTIFY_MAX_AGE_MS = 5 * 60_000;
 
 export const USAGE_FIELDS = [
@@ -51,14 +52,15 @@ export function emptyUsage() {
 }
 
 export function emptyState() {
-  return { sessions: [], usage: emptyUsage(), plan: null, seen: [], pending: {} };
+  return { sessions: [], usage: emptyUsage(), plan: null, plans: [], seen: [], pending: {} };
 }
 
-export function stateFromShared(sessions, usage, plan) {
+export function stateFromShared(sessions, usage, plan, plans) {
   return {
     sessions: Array.isArray(sessions) ? sessions.filter(isObject) : [],
     usage: isObject(usage) ? { ...emptyUsage(), ...usage } : emptyUsage(),
     plan: isObject(plan) ? plan : null,
+    plans: Array.isArray(plans) ? plans.filter(isObject) : [],
     seen: [],
     pending: {},
   };
@@ -227,6 +229,7 @@ export function applyEvent(state, event) {
     sessions: state.sessions,
     usage: state.usage,
     plan: state.plan,
+    plans: Array.isArray(state.plans) ? state.plans : [],
     seen: state.seen,
     pending: isObject(state.pending) ? state.pending : {},
   };
@@ -251,16 +254,17 @@ export function applyEvent(state, event) {
     next.sessions = upsertSession(state.sessions, event);
     touched.add("sessions");
   }
-  if (
-    name === "SessionEnd" &&
-    typeof event.session_id === "string" &&
-    event.session_id &&
-    isObject(next.plan) &&
-    next.plan.session_id === event.session_id
-  ) {
+  if (name === "SessionEnd" && typeof event.session_id === "string" && event.session_id) {
     // 这个会话结束了，它的计划就不再是「当前计划」。
-    next.plan = null;
-    touched.add("plan");
+    if (isObject(next.plan) && next.plan.session_id === event.session_id) {
+      next.plan = null;
+      touched.add("plan");
+    }
+    const kept = next.plans.filter((plan) => plan.session_id !== event.session_id);
+    if (kept.length !== next.plans.length) {
+      next.plans = kept;
+      touched.add("plan");
+    }
   }
   if ((name === "PreToolUse" || name === "PostToolUse") && !payload.agent_id) {
     // 工具事件很密：只改内存状态，由 main.js 节流后写 shared。
@@ -297,10 +301,17 @@ export function applyEvent(state, event) {
     const plan = planFrom(event);
     if (plan) {
       next.plan = plan;
+      next.plans = upsertPlan(next.plans, plan);
       touched.add("plan");
     }
   }
   return { state: next, touched };
+}
+
+function upsertPlan(plans, plan) {
+  const list = (Array.isArray(plans) ? plans : []).filter((item) => isObject(item) && item.session_id !== plan.session_id);
+  list.push(plan);
+  return list.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0)).slice(0, MAX_PLANS);
 }
 
 export function applyEvents(state, events) {
