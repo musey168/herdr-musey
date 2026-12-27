@@ -416,6 +416,13 @@
                           "content": {
                             "mod": "musey-todo"
                           }
+                        },
+                        {
+                          "id": "approvals",
+                          "type": "block",
+                          "content": {
+                            "mod": "musey-approvals"
+                          }
                         }
                       ]
                     }
