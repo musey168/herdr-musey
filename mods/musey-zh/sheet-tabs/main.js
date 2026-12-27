@@ -242,7 +242,7 @@ export default class Tabs extends View {
     }
     // 本地改动：监控 / 定时任务两个面板的按钮也由这一排画，
     // 和文件 / 变更 挨在一起、同一基线，不再单独占位导致错位。
-    const enabled = shared("workspace.panels") ?? ["files", "changes", "monitor", "codex", "scheduler", "todos"];
+    const enabled = shared("workspace.panels") ?? ["files", "changes", "monitor", "codex", "scheduler", "todos", "approvals"];
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -254,7 +254,7 @@ export default class Tabs extends View {
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
     const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0);
-    const iconWidths = enabled.filter(panel => ["files", "changes", "monitor", "codex", "scheduler", "todos"].includes(panel)).length * 32;
+    const iconWidths = enabled.filter(panel => ["files", "changes", "monitor", "codex", "scheduler", "todos", "approvals"].includes(panel)).length * 32;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
@@ -377,6 +377,7 @@ export default class Tabs extends View {
         .when(panelIcons && enabled.includes("codex"), el => el.child(panelButton("codex", "会话", "mods/musey-codex/codex.svg")))
         .when(panelIcons && enabled.includes("scheduler"), el => el.child(panelButton("scheduler", "定时任务", "mods/herdr-scheduler/clock.svg")))
         .when(panelIcons && enabled.includes("todos"), el => el.child(panelButton("todos", "待办", "mods/musey-todo/todo.svg")))
+        .when(panelIcons && enabled.includes("approvals"), el => el.child(panelButton("approvals", "审批", "mods/musey-approvals/approvals.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "最小化", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "还原" : "最大化", () => run("window.maximize"), !windows, captionSize))

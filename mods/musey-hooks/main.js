@@ -19,12 +19,13 @@ const snap = (state) => ({
   sessions: JSON.stringify(state.sessions),
   usage: JSON.stringify(state.usage),
   plan: JSON.stringify(state.plan),
+  plans: JSON.stringify(state.plans),
 });
 
 export default class Hooks extends View {
   init(_props, cx) {
     this.loaded = false; // 是否已从 shared / localStorage 恢复
-    this.state = null; // { sessions, usage, plan, seen, pending }
+    this.state = null; // { sessions, usage, plan, plans, seen, pending }
     this.offset = 0; // events.jsonl 已消费到的字符位置
     this.lastTs = 0; // 已处理过的最新事件时间戳，防止轮转/重启重放时重复通知或归档
     this.silent = false; // 首次跑或文件被截断时：只补状态，不补通知
@@ -64,7 +65,7 @@ export default class Hooks extends View {
 
   load() {
     this.loaded = true;
-    this.state = stateFromShared(shared("hooks.sessions"), shared("hooks.usage"), shared("hooks.plan"));
+    this.state = stateFromShared(shared("hooks.sessions"), shared("hooks.usage"), shared("hooks.plan"), shared("hooks.plans"));
     this.published = snap(this.state);
     const stored = Number(localStorage.getItem(CURSOR_KEY));
     if (Number.isInteger(stored) && stored > 0) {
@@ -141,9 +142,15 @@ export default class Hooks extends View {
       this.published.usage = current.usage;
       setShared("hooks.usage", this.state.usage);
     }
-    if (result.touched.has("plan") && current.plan !== this.published.plan) {
-      this.published.plan = current.plan;
-      setShared("hooks.plan", this.state.plan);
+    if (result.touched.has("plan")) {
+      if (current.plan !== this.published.plan) {
+        this.published.plan = current.plan;
+        setShared("hooks.plan", this.state.plan);
+      }
+      if (current.plans !== this.published.plans) {
+        this.published.plans = current.plans;
+        setShared("hooks.plans", this.state.plans);
+      }
     }
   }
 

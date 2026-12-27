@@ -11,7 +11,8 @@
 | `hooks.json.tmpl` | `~/.codex/hooks.json` | 14 个事件的 hook：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest |
 | `hooks/session-start-context.js` | `~/.codex/scripts/session-start-context.js` | 开工时读项目现状文件 |
 | `hooks/stop-plan-guard.js` | `~/.codex/scripts/stop-plan-guard.js` | 计划没做完时拦一次 Stop |
-| `hooks/event-bridge.js` | `~/.codex/scripts/event-bridge.js` | 把 hook 事件裁剪后追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（超过 1 MiB 轮转） |
+| `hooks/event-bridge.js` | `~/.codex/scripts/event-bridge.js` | 把 hook 事件裁剪后追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（超过 1 MiB 轮转）；`PermissionRequest` 还会等审批收件箱的决定（`data/musey-approvals/`，最长 120 秒） |
+| `hooks/git-identity-guard.js` | `~/.codex/scripts/git-identity-guard.js` | PreToolUse 守卫：拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 这类临时改 commit 身份的命令（deny） |
 | `hooks/worktree-sweep.js` | `~/.codex/scripts/worktree-sweep.js` | SessionEnd hook：清理已合并且干净的 `codex/*` worktree（不加 `--force`） |
 | `scripts/sync-herdr-skills.sh` | `~/.codex/scripts/sync-herdr-skills.sh` | 从 herdr-core / herdr-app 官方仓库同步 SKILL.md |
 | `skills/scope-guard/SKILL.md` | `~/.codex/skills/scope-guard/SKILL.md` | 边界守卫 skill |
@@ -36,6 +37,9 @@ sh codex/install.sh
 4. herdr 两个 skill：`sh ~/.codex/scripts/sync-herdr-skills.sh`。
 5. 装了 ego-browser 的话建软链：`ln -s ~/.local/share/ego/ego-skills ~/.codex/skills/ego-browser`。
 
+`hooks.json` 里 `PermissionRequest` 是同步 hook（要等审批结果，timeout 150 秒），其余都是 `async`；
+审批收件箱在 `mods/musey-approvals`，当前 Codex 是 YOLO（`approval_policy = never`）时不会触发。
+
 ## 脱敏规则
 
 进这个目录前过一遍：
@@ -43,3 +47,6 @@ sh codex/install.sh
 - 密钥一律走 `env_key` 或环境变量，配置里不出现 `sk-`、bearer token。
 - 本机绝对路径写成 `{{HOME}}` 或 `{{CODEX_HOME}}`，由 `install.sh` 渲染。
 - 本机状态（`[projects.*]`、`[hooks.state]`、session 历史、sqlite、auth）一律不放。
+
+> 本机 `~/.codex/config.toml` 目前直接写的是 `experimental_bearer_token`（没设 `BAILIAN_API_KEY` 环境变量），
+> 仓库模板用 `env_key`。单跑 `codex/install.sh` 会把它改成 `env_key`，还原前要先 `export BAILIAN_API_KEY`。
