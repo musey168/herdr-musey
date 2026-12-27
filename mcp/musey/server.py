@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""musey 只读 MCP server（stdio，逐行 JSON-RPC 2.0）。
+"""musey 本机 MCP server（stdio，逐行 JSON-RPC 2.0）。
 
-只用 Python 标准库；数据来自本机 Herdr app home 与 Codex 数据，不联网、不写文件。
-日志只写 stderr，stdout 只输出 JSON-RPC 响应。
+只用 Python 标准库；只读工具读取本机 Herdr app home 与 Codex 数据；
+受控动作工具只调用固定参数的 codex 子命令，或向 musey 待办文件追加一条任务。
+不联网、不执行任意命令，不返回密钥。日志只写 stderr，stdout 只输出 JSON-RPC 响应。
 """
 
 from __future__ import annotations
@@ -10,7 +11,12 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import random
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +27,21 @@ SERVER_VERSION = "0.1.0"
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
 MAX_ROLLOUT_SUMMARIES = 5
+MAX_MESSAGE_CHARS = 20000
+MAX_TODO_TITLE = 200
+MAX_TODO_NOTES = 4000
+MAX_TODO_TAGS = 20
+MAX_TODO_TAG_CHARS = 40
+MAX_TODO_PROJECT = 100
+CODEX_TIMEOUT_SEC = 12
+EARLIEST_DUE_MS = 946_684_800_000
+LATEST_DUE_MS = 4_102_444_800_000
+
+UUID_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+QUEUED_RE = re.compile(r"Queued message (\S+) for thread (\S+)\.")
 
 READ_ONLY = {
     "readOnlyHint": True,
@@ -28,10 +49,33 @@ READ_ONLY = {
     "openWorldHint": False,
 }
 
+ACTION = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": False,
+    "openWorldHint": False,
+}
+
+ARCHIVE_ACTION = {
+    "readOnlyHint": False,
+    "destructiveHint": True,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+
+IDEMPOTENT_ACTION = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+
 INSTRUCTIONS = (
-    "musey 本机只读 MCP：读取本机 Codex 会话、上下文用量、待办、会话归档和定时任务状态。"
-    "输出条数与长度有上限，不返回密钥、token 或完整对话；不要向工具索取或回显密钥。"
-    "本 server 只提供只读工具，写操作必须先向用户确认，并在仓库安装脚本或面板里执行。"
+    "musey 本机 MCP：只读工具读取本机 Codex 会话、上下文用量、待办、会话归档和定时任务状态；"
+    "受控动作工具可向 Codex 会话排队发话、归档或恢复会话、添加待办。"
+    "动作工具只调用固定参数的本机 codex 子命令或写入 musey 待办文件，不提供任意命令执行；"
+    "输出条数与长度有上限，不返回密钥、token 或完整对话，也不回显 codex 的 stderr 原文；"
+    "不要向工具索取或回显密钥。执行动作工具前请先向用户确认。"
 )
 
 TOOLS = [
@@ -130,6 +174,80 @@ TOOLS = [
             },
         },
         "annotations": dict(READ_ONLY),
+    },
+    {
+        "name": "codex_queue",
+        "title": "向 Codex 会话发话",
+        "description": "向指定 Codex 会话排队一条消息；只接受标准 UUID 和非空消息（最长 20000 字），调用 codex queue，不回显 stderr 原文。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "threadId": {"type": "string", "description": "目标会话 id（标准 UUID）"},
+                "message": {
+                    "type": "string",
+                    "description": f"要排队的消息，非空，最长 {MAX_MESSAGE_CHARS} 字",
+                },
+            },
+            "required": ["threadId", "message"],
+        },
+        "annotations": dict(ACTION),
+    },
+    {
+        "name": "codex_archive",
+        "title": "归档 Codex 会话",
+        "description": "按标准 UUID 归档一个 Codex 会话（codex archive）；修改现有归档状态，可用 codex_unarchive 恢复。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "threadId": {"type": "string", "description": "目标会话 id（标准 UUID）"},
+            },
+            "required": ["threadId"],
+        },
+        "annotations": dict(ARCHIVE_ACTION),
+    },
+    {
+        "name": "codex_unarchive",
+        "title": "恢复 Codex 会话归档",
+        "description": "按标准 UUID 恢复一个已归档的 Codex 会话（codex unarchive）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "threadId": {"type": "string", "description": "目标会话 id（标准 UUID）"},
+            },
+            "required": ["threadId"],
+        },
+        "annotations": dict(IDEMPOTENT_ACTION),
+    },
+    {
+        "name": "todo_add",
+        "title": "添加待办",
+        "description": "向 musey 待办追加一条任务；写前重读 tasks.json 并保留其它任务和字段，用 tmp + rename 原子写入。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": f"标题，必填，最长 {MAX_TODO_TITLE} 字"},
+                "due": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": "截止时间：毫秒时间戳或 ISO 8601 日期/时间（如 2026-12-29 或 2026-12-29 15:00）；省略表示无日期",
+                },
+                "priority": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3,
+                    "description": "优先级：0 无、1 低、2 中、3 高，默认 0",
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "maxItems": MAX_TODO_TAGS,
+                    "description": f"标签，最多 {MAX_TODO_TAGS} 个，每个最长 {MAX_TODO_TAG_CHARS} 字",
+                },
+                "project": {"type": "string", "description": f"项目，最长 {MAX_TODO_PROJECT} 字"},
+                "notes": {"type": "string", "description": f"备注，最长 {MAX_TODO_NOTES} 字"},
+            },
+            "required": ["title"],
+        },
+        "annotations": dict(ACTION),
     },
 ]
 
@@ -778,12 +896,471 @@ def scheduler_list(arguments: dict) -> dict:
     return result
 
 
+QUEUE_ERROR_RULES = [
+    (re.compile(r"is archived", re.IGNORECASE), "archived", "目标会话已归档，请先恢复归档再发话。"),
+    (
+        re.compile(r"queue cannot contain more than \d+ submissions", re.IGNORECASE),
+        "full",
+        "目标会话的待处理队列已满（最多 100 条），等它处理完再发。",
+    ),
+    (
+        re.compile(r"direct app-server input is not allowed|does not support queued submissions", re.IGNORECASE),
+        "refused",
+        "该会话不接受发话。",
+    ),
+    (
+        re.compile(
+            r"requires experimentalApi|does not support thread/queue/add|"
+            r"unknown variant `thread/queue/add`|method not found",
+            re.IGNORECASE,
+        ),
+        "unsupported",
+        "当前 Codex 服务不支持排队发话（thread/queue/add），请升级或重启 Codex。",
+    ),
+    (
+        re.compile(r"already has an active writer", re.IGNORECASE),
+        "busy",
+        "目标会话正被另一个进程写入，稍后再试。",
+    ),
+    (
+        re.compile(
+            r"cannot queue through an embedded app server while a local app-server daemon is running",
+            re.IGNORECASE,
+        ),
+        "daemon",
+        "本机有 Codex 本地 daemon 在运行，暂时无法排队；请先关闭 daemon 再试。",
+    ),
+    (
+        re.compile(r"--no-daemon cannot be used with codex queue", re.IGNORECASE),
+        "cli",
+        "Codex 启动参数与发话不兼容。",
+    ),
+    (
+        re.compile(r"thread not found|no active session found", re.IGNORECASE),
+        "missing",
+        "找不到目标会话，可能已被删除。",
+    ),
+]
+
+
+def _is_uuid(value) -> bool:
+    return isinstance(value, str) and UUID_RE.fullmatch(value) is not None
+
+
+def _find_codex() -> str | None:
+    found = shutil.which("codex")
+    if found:
+        return found
+    local = Path.home() / ".local" / "bin" / "codex"
+    return str(local) if local.is_file() else None
+
+
+def _codex_exec(arguments: list[str], timeout: int):
+    binary = _find_codex()
+    if binary is None:
+        return None, "launch", "无法执行 codex 命令，请确认 Codex 已安装并可用。"
+    try:
+        proc = subprocess.run(
+            [binary, *arguments],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            shell=False,
+        )
+    except subprocess.TimeoutExpired:
+        return None, "timeout", None
+    except OSError as exc:
+        _log(f"codex exec failed: {exc.__class__.__name__}")
+        return None, "launch", "无法执行 codex 命令，请确认 Codex 已安装并可用。"
+    return proc, None, None
+
+
+def codex_queue(arguments: dict) -> dict:
+    thread_id = arguments.get("threadId")
+    if not _is_uuid(thread_id):
+        return {
+            "ok": False,
+            "kind": "invalid",
+            "threadId": None,
+            "error": "会话 ID 不是有效的 UUID，不能发话。",
+        }
+    message = arguments.get("message")
+    if not isinstance(message, str):
+        return {
+            "ok": False,
+            "kind": "invalid",
+            "threadId": thread_id,
+            "error": "消息必须是文本。",
+        }
+    body = message.strip()
+    if not body:
+        return {
+            "ok": False,
+            "kind": "invalid",
+            "threadId": thread_id,
+            "error": "消息不能为空。",
+        }
+    if len(body) > MAX_MESSAGE_CHARS:
+        return {
+            "ok": False,
+            "kind": "invalid",
+            "threadId": thread_id,
+            "error": f"消息太长（最多 {MAX_MESSAGE_CHARS} 字）。",
+        }
+
+    proc, failure_kind, failure_error = _codex_exec(
+        ["queue", "--thread", thread_id, f"--message={body}"],
+        CODEX_TIMEOUT_SEC,
+    )
+    if proc is None:
+        if failure_kind == "timeout":
+            return {
+                "ok": False,
+                "kind": "timeout",
+                "threadId": thread_id,
+                "error": "发话超时：消息可能已经入队，不要重复发送，请先到目标会话确认。",
+            }
+        return {
+            "ok": False,
+            "kind": failure_kind or "launch",
+            "threadId": thread_id,
+            "error": failure_error or "无法执行 codex 命令，请确认 Codex 已安装并可用。",
+        }
+
+    stdout = proc.stdout if isinstance(proc.stdout, str) else ""
+    stderr = proc.stderr if isinstance(proc.stderr, str) else ""
+    if proc.returncode == 0:
+        match = QUEUED_RE.search(stdout)
+        if match:
+            return {
+                "ok": True,
+                "kind": "queued",
+                "threadId": thread_id,
+                "queuedId": match.group(1),
+                "error": None,
+            }
+        return {
+            "ok": False,
+            "kind": "unrecognized",
+            "threadId": thread_id,
+            "error": "codex queue 返回了无法识别的结果，请到目标会话确认是否已入队。",
+        }
+
+    text = f"{stderr}\n{stdout}"
+    for pattern, kind, error in QUEUE_ERROR_RULES:
+        if pattern.search(text):
+            return {
+                "ok": False,
+                "kind": kind,
+                "threadId": thread_id,
+                "error": error,
+            }
+    code = proc.returncode if isinstance(proc.returncode, int) else "未知"
+    return {
+        "ok": False,
+        "kind": "failed",
+        "threadId": thread_id,
+        "error": f"发话失败（退出码 {code}）。",
+    }
+
+
+def _codex_archive_action(arguments: dict, action: str) -> dict:
+    thread_id = arguments.get("threadId")
+    if not _is_uuid(thread_id):
+        return {
+            "ok": False,
+            "kind": "invalid",
+            "threadId": None,
+            "error": "会话 ID 不是有效的 UUID，不能归档或恢复。",
+        }
+    archived = action == "archive"
+    label = "归档" if archived else "恢复归档"
+    proc, failure_kind, failure_error = _codex_exec([action, thread_id], CODEX_TIMEOUT_SEC)
+    if proc is None:
+        if failure_kind == "timeout":
+            return {
+                "ok": False,
+                "kind": "timeout",
+                "threadId": thread_id,
+                "error": f"{label}超时：结果可能已经生效，请先到会话列表确认。",
+            }
+        return {
+            "ok": False,
+            "kind": failure_kind or "launch",
+            "threadId": thread_id,
+            "error": failure_error or "无法执行 codex 命令，请确认 Codex 已安装并可用。",
+        }
+    if proc.returncode == 0:
+        return {
+            "ok": True,
+            "kind": "archived" if archived else "unarchived",
+            "threadId": thread_id,
+            "archived": archived,
+            "error": None,
+        }
+
+    stdout = proc.stdout if isinstance(proc.stdout, str) else ""
+    stderr = proc.stderr if isinstance(proc.stderr, str) else ""
+    text = f"{stderr}\n{stdout}"
+    if re.search(r"thread not found|no such (thread|session)|session not found", text, re.IGNORECASE):
+        kind, error = "missing", "找不到目标会话，可能已被删除。"
+    elif not archived and re.search(r"not archived|is not archived", text, re.IGNORECASE):
+        kind, error = "not_archived", "目标会话当前未归档。"
+    else:
+        code = proc.returncode if isinstance(proc.returncode, int) else "未知"
+        kind, error = "failed", f"{label}失败（退出码 {code}）。"
+    return {
+        "ok": False,
+        "kind": kind,
+        "threadId": thread_id,
+        "error": error,
+    }
+
+
+def codex_archive(arguments: dict) -> dict:
+    return _codex_archive_action(arguments, "archive")
+
+
+def codex_unarchive(arguments: dict) -> dict:
+    return _codex_archive_action(arguments, "unarchive")
+
+
+_todo_seq = 0
+
+
+def _base36(value: int) -> str:
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    if value <= 0:
+        return "0"
+    parts = []
+    while value:
+        value, remainder = divmod(value, 36)
+        parts.append(digits[remainder])
+    return "".join(reversed(parts))
+
+
+def _new_todo_id(now_ms: int) -> str:
+    global _todo_seq
+    _todo_seq = (_todo_seq + 1) % 4096
+    return f"t{_base36(now_ms)}{_base36(_todo_seq)}{_base36(random.randrange(1296))}"
+
+
+def _parse_due(value):
+    if value is None:
+        return None, True, None
+    if isinstance(value, bool):
+        return None, True, "due 需要毫秒时间戳或 ISO 8601 日期/时间。"
+    if isinstance(value, int):
+        if value < EARLIEST_DUE_MS or value > LATEST_DUE_MS:
+            return None, True, "due 需要毫秒时间戳（如 1798500000000）或 ISO 8601 日期/时间。"
+        local = datetime.fromtimestamp(value / 1000)
+        all_day = (local.hour, local.minute, local.second, local.microsecond) == (0, 0, 0, 0)
+        return value, all_day, None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None, True, None
+        if len(text) > 40:
+            return None, True, "due 格式无效，请用 YYYY-MM-DD 或 YYYY-MM-DD HH:MM。"
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            try:
+                parsed = datetime.strptime(text, "%Y-%m-%d")
+            except ValueError:
+                return None, True, "due 日期无效。"
+            return int(parsed.timestamp() * 1000), True, None
+        iso = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+        try:
+            parsed = datetime.fromisoformat(iso)
+        except ValueError:
+            return None, True, "due 格式无效，请用 YYYY-MM-DD 或 YYYY-MM-DD HH:MM。"
+        if parsed.tzinfo is None:
+            parsed = parsed.astimezone()
+        ms = int(parsed.timestamp() * 1000)
+        if ms < EARLIEST_DUE_MS or ms > LATEST_DUE_MS:
+            return None, True, "due 超出合理范围。"
+        return ms, False, None
+    return None, True, "due 需要毫秒时间戳或 ISO 8601 日期/时间。"
+
+
+def _todo_tasks_path() -> Path:
+    return _app_home() / "data" / "musey-todo" / "tasks.json"
+
+
+def _read_todo_store(path: Path):
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {"version": 1, "tasks": []}, None
+    except (OSError, UnicodeDecodeError):
+        return None, "待办数据无法读取，未写入。"
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None, "待办数据无法解析，未写入。"
+    if not isinstance(data, dict):
+        return None, "待办数据格式无效，未写入。"
+    tasks = data.get("tasks")
+    if tasks is None:
+        data["tasks"] = []
+    elif not isinstance(tasks, list):
+        return None, "待办数据格式无效（tasks 不是数组），未写入。"
+    return data, None
+
+
+def _write_todo_store(path: Path, data: dict) -> str | None:
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    tmp_path = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            mode = path.stat().st_mode & 0o777
+        except OSError:
+            mode = 0o600
+        fd, tmp_name = tempfile.mkstemp(prefix=".tasks.", suffix=".tmp", dir=str(path.parent))
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_path, mode or 0o600)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    except OSError as exc:
+        _log(f"todo write failed: {exc.__class__.__name__}")
+        return "写入待办失败，请稍后重试。"
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+    return None
+
+
+def todo_add(arguments: dict) -> dict:
+    title_value = arguments.get("title")
+    if not isinstance(title_value, str):
+        return {"ok": False, "error": "标题必须是文本。"}
+    title = title_value.strip()
+    if not title:
+        return {"ok": False, "error": "标题不能为空。"}
+    if len(title) > MAX_TODO_TITLE:
+        return {"ok": False, "error": f"标题太长（最多 {MAX_TODO_TITLE} 字）。"}
+
+    notes_value = arguments.get("notes")
+    if notes_value is None:
+        notes = ""
+    elif not isinstance(notes_value, str):
+        return {"ok": False, "error": "notes 必须是文本。"}
+    else:
+        notes = notes_value.strip()
+        if len(notes) > MAX_TODO_NOTES:
+            return {"ok": False, "error": f"备注太长（最多 {MAX_TODO_NOTES} 字）。"}
+
+    project_value = arguments.get("project")
+    if project_value is None:
+        project = ""
+    elif not isinstance(project_value, str):
+        return {"ok": False, "error": "project 必须是文本。"}
+    else:
+        project = project_value.strip()
+        if len(project) > MAX_TODO_PROJECT:
+            return {"ok": False, "error": f"project 太长（最多 {MAX_TODO_PROJECT} 字）。"}
+
+    priority_value = arguments.get("priority")
+    if priority_value is None:
+        priority = 0
+    elif (
+        isinstance(priority_value, bool)
+        or not isinstance(priority_value, int)
+        or priority_value not in (0, 1, 2, 3)
+    ):
+        return {"ok": False, "error": "priority 只能是 0（无）、1（低）、2（中）、3（高）。"}
+    else:
+        priority = priority_value
+
+    tags_value = arguments.get("tags")
+    tags = []
+    if tags_value is not None:
+        if not isinstance(tags_value, list):
+            return {"ok": False, "error": "tags 必须是字符串数组。"}
+        if len(tags_value) > MAX_TODO_TAGS:
+            return {"ok": False, "error": f"标签太多（最多 {MAX_TODO_TAGS} 个）。"}
+        for raw_tag in tags_value:
+            if not isinstance(raw_tag, str):
+                return {"ok": False, "error": "tags 必须是字符串数组。"}
+            tag = raw_tag.strip()
+            if tag.startswith("#"):
+                tag = tag[1:].strip()
+            if not tag:
+                continue
+            if len(tag) > MAX_TODO_TAG_CHARS:
+                return {"ok": False, "error": f"单个标签太长（最多 {MAX_TODO_TAG_CHARS} 字）。"}
+            if tag not in tags:
+                tags.append(tag)
+
+    due, all_day, due_error = _parse_due(arguments.get("due"))
+    if due_error:
+        return {"ok": False, "error": due_error}
+
+    path = _todo_tasks_path()
+    data, read_error = _read_todo_store(path)
+    if read_error:
+        return {"ok": False, "error": read_error}
+    tasks = data["tasks"]
+
+    now_ms = int(time.time() * 1000)
+    taken = {
+        task.get("id")
+        for task in tasks
+        if isinstance(task, dict) and isinstance(task.get("id"), str)
+    }
+    task_id = _new_todo_id(now_ms)
+    for _ in range(32):
+        if task_id not in taken:
+            break
+        task_id = _new_todo_id(now_ms)
+    else:
+        return {"ok": False, "error": "生成待办 id 失败，未写入。"}
+
+    task = {
+        "id": task_id,
+        "title": title,
+        "notes": notes,
+        "due": due,
+        "allDay": all_day,
+        "priority": priority,
+        "tags": tags,
+        "project": project,
+        "done": False,
+        "doneAt": None,
+        "archived": False,
+        "createdAt": now_ms,
+        "updatedAt": now_ms,
+        "repeat": "",
+        "subtasks": [],
+        "agent": None,
+        "thread": None,
+    }
+    data["tasks"] = [task, *tasks]
+    data.setdefault("version", 1)
+    write_error = _write_todo_store(path, data)
+    if write_error:
+        return {"ok": False, "error": write_error}
+    return {"ok": True, "task": task}
+
+
 _TOOL_HANDLERS = {
     "sessions_list": sessions_list,
     "session_context": session_context,
     "todo_list": todo_list,
     "archive_list": archive_list,
     "scheduler_list": scheduler_list,
+    "codex_queue": codex_queue,
+    "codex_archive": codex_archive,
+    "codex_unarchive": codex_unarchive,
+    "todo_add": todo_add,
 }
 
 
@@ -792,7 +1369,7 @@ def _call_tool(name: str, arguments: dict) -> dict:
     if handler is None:
         raise ValueError("unknown tool")
     payload = handler(arguments)
-    return {
+    result = {
         "content": [
             {
                 "type": "text",
@@ -800,6 +1377,9 @@ def _call_tool(name: str, arguments: dict) -> dict:
             }
         ]
     }
+    if isinstance(payload, dict) and payload.get("ok") is False:
+        result["isError"] = True
+    return result
 
 
 def _respond(method: str, params: dict):
