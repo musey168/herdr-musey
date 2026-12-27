@@ -7,10 +7,14 @@ const path = require("path");
 
 const MAX_MESSAGE = 2000;
 const MAX_INPUT = 1500;
+const MAX_PROMPT = 1000;
+const MAX_TOOL_INPUT = 400;
+const MAX_TOOL_FIELD = 240;
 const MAX_PLAN_STEPS = 100;
 const MAX_STEP = 300;
 const MAX_EXPLANATION = 500;
 const MAX_ERROR = 300;
+const EVENTS_MAX_BYTES = 1024 * 1024; // events.jsonl 超过 1 MiB 时轮转到 events.jsonl.1
 
 function appHome() {
   const value = process.env.HERDR_APP_HOME;
@@ -71,21 +75,66 @@ function cleanUsage(usage) {
   return Object.keys(out).length ? out : null;
 }
 
+const TOOL_INPUT_FIELDS = ["command", "cmd", "file_path", "path", "pattern", "query", "url", "description", "prompt"];
+
+function trimField(value) {
+  return typeof value === "string" ? clipText(value, MAX_TOOL_FIELD) : clipValue(value, MAX_TOOL_FIELD);
+}
+
+// tool_input 可能是整段 patch 或长命令：只保留常用的定位字段，其它内容按 JSON 截断。
+function trimToolInput(toolInput) {
+  if (toolInput == null) return null;
+  if (typeof toolInput !== "object" || Array.isArray(toolInput)) return clipValue(toolInput, MAX_TOOL_INPUT);
+  const summary = {};
+  for (const key of TOOL_INPUT_FIELDS) {
+    if (toolInput[key] != null) summary[key] = trimField(toolInput[key]);
+  }
+  if (Object.keys(summary).length) return summary;
+  return clipValue(toolInput, MAX_TOOL_INPUT);
+}
+
+function agentFields(input) {
+  const fields = {};
+  if (typeof input.agent_id === "string" && input.agent_id) fields.agent_id = input.agent_id;
+  if (typeof input.agent_type === "string" && input.agent_type) fields.agent_type = input.agent_type;
+  return fields;
+}
+
 function trimPayload(event, input) {
   switch (event) {
     case "Stop":
-    case "SubagentStop": {
-      const payload = {
+      return {
         last_assistant_message: clipText(input.last_assistant_message ?? null, MAX_MESSAGE),
         stop_hook_active: input.stop_hook_active === true,
       };
-      if (typeof input.agent_type === "string") payload.agent_type = input.agent_type;
-      return payload;
-    }
+    case "SubagentStop":
+      return {
+        last_assistant_message: clipText(input.last_assistant_message ?? null, MAX_MESSAGE),
+        stop_hook_active: input.stop_hook_active === true,
+        ...agentFields(input),
+      };
+    case "SubagentStart":
+      return {
+        ...agentFields(input),
+        model: typeof input.model === "string" ? input.model : null,
+      };
+    case "UserPromptSubmit":
+      return {
+        prompt: clipText(input.prompt ?? null, MAX_PROMPT),
+        permission_mode: typeof input.permission_mode === "string" ? input.permission_mode : null,
+      };
+    case "PreToolUse":
+      return {
+        tool_name: typeof input.tool_name === "string" ? input.tool_name : null,
+        tool_use_id: clipText(input.tool_use_id ?? null, 200),
+        tool_input: trimToolInput(input.tool_input),
+        ...agentFields(input),
+      };
     case "PermissionRequest":
       return {
         tool_name: typeof input.tool_name === "string" ? input.tool_name : null,
         tool_input: clipValue(input.tool_input, MAX_INPUT),
+        ...agentFields(input),
       };
     case "PostToolUse": {
       const toolName = typeof input.tool_name === "string" ? input.tool_name : null;
@@ -93,10 +142,34 @@ function trimPayload(event, input) {
         const toolInput = input.tool_input && typeof input.tool_input === "object" ? input.tool_input : {};
         const trimmed = { plan: cleanPlan(toolInput.plan) };
         if (toolInput.explanation != null) trimmed.explanation = clipText(toolInput.explanation, MAX_EXPLANATION);
-        return { tool_name: toolName, tool_input: trimmed };
+        return {
+          tool_name: toolName,
+          tool_use_id: clipText(input.tool_use_id ?? null, 200),
+          tool_input: trimmed,
+          ...agentFields(input),
+        };
       }
-      return { tool_name: toolName, tool_input: clipValue(input.tool_input, MAX_INPUT) };
+      return {
+        tool_name: toolName,
+        tool_use_id: clipText(input.tool_use_id ?? null, 200),
+        tool_input: trimToolInput(input.tool_input),
+        ...agentFields(input),
+      };
     }
+    case "PreCompact":
+    case "PostCompact":
+      return {
+        trigger: typeof input.trigger === "string" ? input.trigger : null,
+        model: typeof input.model === "string" ? input.model : null,
+      };
+    case "PreModelRequest":
+      return {
+        request_id: clipText(input.request_id ?? null, 200),
+        attempt_number: typeof input.attempt_number === "number" ? input.attempt_number : null,
+        kind: typeof input.kind === "string" ? input.kind : null,
+        model: typeof input.model === "string" ? input.model : null,
+        thread_id: clipText(input.thread_id ?? null, 200),
+      };
     case "PostModelRequest":
       return {
         token_usage: cleanUsage(input.token_usage),
@@ -139,8 +212,30 @@ function normalizeEvent(input, env = process.env, now = Date.now()) {
   };
 }
 
-function appendEvent(event, file = eventsFile()) {
+function rotateIfNeeded(file, maxBytes) {
+  let size;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    return;
+  }
+  if (size < maxBytes) return;
+  const rotated = `${file}.1`;
+  try {
+    fs.renameSync(file, rotated);
+  } catch {
+    try {
+      fs.rmSync(rotated, { force: true });
+      fs.renameSync(file, rotated);
+    } catch {
+      // 轮转失败（权限、并发）就继续追加，不能影响 Codex 主流程。
+    }
+  }
+}
+
+function appendEvent(event, file = eventsFile(), maxBytes = EVENTS_MAX_BYTES) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  rotateIfNeeded(file, maxBytes);
   const fd = fs.openSync(file, "a", 0o600);
   try {
     try {
@@ -189,9 +284,12 @@ if (require.main === module) {
 module.exports = {
   appHome,
   eventsFile,
+  EVENTS_MAX_BYTES,
   clipText,
   clipValue,
+  trimToolInput,
   trimPayload,
   normalizeEvent,
+  rotateIfNeeded,
   appendEvent,
 };

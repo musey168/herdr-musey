@@ -80,17 +80,24 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 
 ## Codex hooks
 
-`codex/hooks/` 把 Codex 的 `SessionStart / Stop / PermissionRequest / Interrupt / SessionEnd / PostToolUse(update_plan) / PostModelRequest`
-事件追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（权限 0600）。`mods/musey-hooks` 常驻监听这个文件：
-本轮完成 / 需要确认 / 被中断时发通知（终端已聚焦或 Herdr 已提醒时不重复），并把 session、逐请求 token 用量和
-`update_plan` 计划写到 `hooks.sessions` / `hooks.usage` / `hooks.plan`。监控的「Codex 上下文」卡显示「Codex 累计用量」（本机全部会话的 token 累计，来自 Codex hooks）；
+`codex/hooks/` 覆盖 Codex 0.180 的全部 14 个 hook 事件（`SessionStart / SessionEnd / UserPromptSubmit / PreToolUse /
+PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt /
+PreModelRequest / PostModelRequest`），把精简后的事件追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`
+（权限 0600，超过 1 MiB 轮转到 `events.jsonl.1`）。`PreToolUse` / `PostToolUse` 只保留 `tool_name`、`tool_use_id` 和
+`command` / `path` 等定位字段（`update_plan` 保留完整 plan），不落整段 `tool_input` / `tool_response`；`UserPromptSubmit`
+的 prompt 截到 1000 字。全量 Pre/PostToolUse 会多起 node 进程，这些 hook 都是 `async`，不拖慢主流程。
+
+`mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（终端已聚焦或 Herdr 已提醒时不重复），
+session 状态记录最近 prompt、压缩状态、subagent 和最近工具（工具活动最多每 2 秒写一次 shared，避免频繁重绘），并把 session、
+逐请求 token 用量（含 `PreModelRequest` 配对出的耗时）和 `update_plan` 计划写到 `hooks.sessions` /
+`hooks.usage` / `hooks.plan`。监控的「Codex 上下文」卡显示「Codex 累计用量」（本机全部会话的 token 累计，来自 Codex hooks）；
 归档恢复 Codex 会话时优先用 `hooks.sessions` 里的 session id（找不到再退回屏幕抓取）；待办面板显示「Codex 当前计划」，
 可以一键导入为待办。改过 `hooks.json` 要在 Codex 的 `/hooks` 里重新信任。
 
 收到 `SessionEnd` 且 `session_id` 是合法 UUID 时，`mods/musey-hooks` 会自动执行 `codex archive <session_id>`
 （每个 session 只归档一次，失败只记日志、不重试）。默认开启；在
 `~/.config/herdr-app/data/musey-hooks/config.json` 写 `{"autoArchive": false}` 可关闭，文件缺失或 JSON 损坏都按默认开启。
-没有游标时回放的历史事件只补状态，不补通知，也不补归档。
+没有游标时回放的历史事件只补状态，不补通知，也不补归档；轮转后按事件时间戳去重，不重复通知或归档。
 
 ## MCP（只读）
 
