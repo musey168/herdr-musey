@@ -65,6 +65,17 @@ for dir in "$REPO"/mods/musey-zh/*/; do
 	install_mod "${dir%/}" "musey-zh-$(basename "${dir%/}")"
 done
 
+# MCP server：装到 app home 的 mcp/musey/，供 Codex 通过 stdio 调用。
+mcp_target=$HOME_DIR/mcp/musey
+if [ -e "$mcp_target" ] || [ -L "$mcp_target" ]; then
+	clear_path "$BACKUP_DIR/mcp-musey.bak"
+	mv "$mcp_target" "$BACKUP_DIR/mcp-musey.bak"
+	echo "install: 备份旧的 mcp/musey -> $BACKUP_DIR/mcp-musey.bak"
+fi
+mkdir -p "$HOME_DIR/mcp"
+cp -R "$REPO/mcp/musey" "$mcp_target"
+echo "install: mcp/musey"
+
 # 布局
 layout=$HOME_DIR/layouts/musey.json
 if [ -e "$layout" ]; then
@@ -139,40 +150,52 @@ fi
 cp "$REPO/themes/musey-light.json" "$HOME_DIR/themes/musey-light.json"
 echo "install: 主题 musey-light"
 
-# Codex 上下文：把 musey-monitor 的官方 statusline 提供方登记进 Codex。
+# Codex：注册 musey 只读 MCP 和 musey-monitor 的官方 statusline 提供方。
 # 独立 HERDR_APP_HOME 验收不触碰本机 ~/.codex。
 if [ -z "${HERDR_APP_HOME:-}" ] && command -v codex >/dev/null 2>&1; then
 	CODEX_HOME_DIR=${CODEX_HOME:-$HOME/.codex}
 	CODEX_CONFIG=$CODEX_HOME_DIR/config.toml
 	if [ ! -f "$CODEX_CONFIG" ]; then
-		echo "install: 没有 $CODEX_CONFIG，跳过 Codex 上下文"
-	elif ! CODEX_HOME="$CODEX_HOME_DIR" codex features list 2>/dev/null | grep -q 'tui_extensions_statusline'; then
-		echo "install: 当前 Codex 不支持自定义 statusline，跳过 Codex 上下文（升级 Codex 后重跑）" >&2
+		echo "install: 没有 $CODEX_CONFIG，跳过 Codex 配置"
 	else
 		PYTHON_BIN=$(command -v python3)
 		clear_path "$BACKUP_DIR/codex-config.toml.bak"
 		cp "$CODEX_CONFIG" "$BACKUP_DIR/codex-config.toml.bak"
 		echo "install: 备份 Codex 配置 -> $BACKUP_DIR/codex-config.toml.bak"
 
-		if CODEX_HOME="$CODEX_HOME_DIR" codex mcp get musey-context >/dev/null 2>&1; then
-			CODEX_HOME="$CODEX_HOME_DIR" codex mcp remove musey-context >/dev/null
+		if CODEX_HOME="$CODEX_HOME_DIR" codex mcp get musey >/dev/null 2>&1; then
+			CODEX_HOME="$CODEX_HOME_DIR" codex mcp remove musey >/dev/null
 		fi
-		if CODEX_HOME="$CODEX_HOME_DIR" codex mcp add musey-context -- \
-			"$PYTHON_BIN" -u "$HOME_DIR/mods/musey-monitor/lib/codex_provider.py" >/dev/null; then
-			if status=$(python3 "$REPO/mods/musey-monitor/lib/install_statusline.py" "$CODEX_CONFIG"); then
-				echo "install: Codex statusline $status"
-			else
-				code=$?
-				if [ "$code" -eq 4 ]; then
-					echo "install: 已有其他 Codex statusline provider，保留不动；之后可在 /statusline 手动选 Musey 上下文"
-				else
-					echo "install: Codex statusline 配置失败，原配置已备份" >&2
-				fi
-			fi
+		if CODEX_HOME="$CODEX_HOME_DIR" codex mcp add musey -- \
+			"$PYTHON_BIN" -u "$HOME_DIR/mcp/musey/server.py" >/dev/null; then
+			echo "install: Codex MCP musey"
 		else
-			echo "install: 注册 Codex statusline 提供方失败，原配置已备份" >&2
+			echo "install: 注册 Codex MCP musey 失败，原配置已备份" >&2
 		fi
-		echo "install: 现有 Codex 会话继续用日志兜底；新开的会话使用官方实时快照"
+
+		if ! CODEX_HOME="$CODEX_HOME_DIR" codex features list 2>/dev/null | grep -q 'tui_extensions_statusline'; then
+			echo "install: 当前 Codex 不支持自定义 statusline，跳过 Codex 上下文（升级 Codex 后重跑）" >&2
+		else
+			if CODEX_HOME="$CODEX_HOME_DIR" codex mcp get musey-context >/dev/null 2>&1; then
+				CODEX_HOME="$CODEX_HOME_DIR" codex mcp remove musey-context >/dev/null
+			fi
+			if CODEX_HOME="$CODEX_HOME_DIR" codex mcp add musey-context -- \
+				"$PYTHON_BIN" -u "$HOME_DIR/mods/musey-monitor/lib/codex_provider.py" >/dev/null; then
+				if status=$(python3 "$REPO/mods/musey-monitor/lib/install_statusline.py" "$CODEX_CONFIG"); then
+					echo "install: Codex statusline $status"
+				else
+					code=$?
+					if [ "$code" -eq 4 ]; then
+						echo "install: 已有其他 Codex statusline provider，保留不动；之后可在 /statusline 手动选 Musey 上下文"
+					else
+						echo "install: Codex statusline 配置失败，原配置已备份" >&2
+					fi
+				fi
+			else
+				echo "install: 注册 Codex statusline 提供方失败，原配置已备份" >&2
+			fi
+			echo "install: 现有 Codex 会话继续用日志兜底；新开的会话使用官方实时快照"
+		fi
 	fi
 fi
 

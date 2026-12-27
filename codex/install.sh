@@ -33,6 +33,7 @@ if [ "$DRY_RUN" = 1 ]; then
 	echo "  scripts/sync-herdr-skills.sh"
 	echo "  skills/scope-guard/SKILL.md"
 	echo "  bailian-models.json"
+	echo "  （config.toml 含 [mcp_servers.musey]；先跑根目录 install.sh 安装 mcp/musey）"
 	echo "备份目录（有同名文件时）：$BACKUP"
 	exit 0
 fi
@@ -74,3 +75,4 @@ echo "  1. export BAILIAN_API_KEY=...（写进 ~/.zshrc）"
 echo "  2. 首次 codex 启动时按提示信任 hooks"
 echo "  3. codex plugin add mattpocock-skills@mattpocock"
 echo "  4. sh $CODEX_HOME/scripts/sync-herdr-skills.sh"
+echo "  5. 根目录 sh install.sh（安装 mcp/musey；config.toml 已注册 musey MCP）"
