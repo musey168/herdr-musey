@@ -80,9 +80,9 @@ herdr-app shot /tmp/herdr-musey-shot.png
 | 位置 | 用什么 | 显示什么 |
 |---|---|---|
 | 左侧栏上半 | `musey-zh-sheet-side` | 搜索或运行 / 空间 / 本机 |
-| 左侧栏下半 | `musey-zh-agents` | agent 列表与状态 |
+| 左侧栏下半 | `musey-zh-agents` | agent 列表与状态；底部是「已搞定 N」分区 |
 | 左侧栏底部 | `musey-zh-sheet-side` | 「设置」「添加机器」两行 |
-| 顶部标签栏 | `musey-zh-sheet-tabs` | 标签页 + 右上角五个按钮：文件 / 变更 / 监控 / 定时任务 / 待办；归档（settle）的标签页收进「已归档 N」 |
+| 顶部标签栏 | `musey-zh-sheet-tabs` | 标签页 + 右上角五个按钮：文件 / 变更 / 监控 / 定时任务 / 待办；已搞定（settle）的标签页收进「已搞定 N」 |
 | 右侧面板 | `musey-zh-files` / `musey-zh-changes` / `musey-monitor` / `herdr-scheduler` / `musey-todo` | 文件 / 变更 / 本机硬件 / 定时任务 / 待办 |
 | 布局根节点 | `herdr-scheduler` headless 副本 | 面板收起时也继续触发到点的任务 |
 | 窗格标题 | `ziheng-pinwheel-pane` | 程序图标、目录、agent 状态 |
@@ -94,11 +94,14 @@ CPU / 内存 / GPU 每 10 秒刷新，Token Plan 与用量统计每 5 分钟刷�
 定时任务运行在 Herdr.app 内，不需要常驻 daemon 或 launchd。Herdr 打开时，布局里的
 headless 副本会让到点任务继续运行；Herdr 关闭时不会运行。
 
-### 会话归档
+### 已搞定（会话归档）
 
-Herdr 自带的是 **settle**：右键标签页选「归档（隐藏但继续运行）」，标签页从标签栏收进
-「已归档 N」，终端和 agent 都还在跑，点开就回来（`tab.settle` / `tab.unsettle`）。
-它不释放内存。要「关掉进程、以后 resume」，社区另有 herdr-archive / herdr-sessions 一类 mod。
+照 T3 Code 的 **Settled** 做的：侧边栏最底部的「已搞定 N」分区，默认折叠、计数常驻。
+把鼠标移到左侧某个会话上点「归档」图标，或右键会话 / 标签页选「搞定（收进「已搞定」，继续运行）」，
+这个标签页就从标签栏和「正在用的会话」里收走、进「已搞定」；终端和 agent 一直在后台跑，
+弹出「已搞定 · 点击撤销」提示条可撤销，点开「已搞定」里的任一条目就恢复并切过去（`tab.settle` / `tab.unsettle`）。
+Herdr 自带的只有这个 **settle**（隐藏但继续运行），它不释放内存；要「关掉进程、以后 resume」，
+社区另有 herdr-archive / herdr-sessions 一类 mod（未采用）。
 
 ### 待办
 

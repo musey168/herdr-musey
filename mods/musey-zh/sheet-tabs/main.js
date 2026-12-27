@@ -189,7 +189,7 @@ export default class Tabs extends View {
     const close = () => closeOverlay(props().overlay);
     const allPanes = panes();
     const tabs = (spaces().find(s => s.active)?.tabs ?? []).filter(tab => this.menu.ids.includes(tab.id));
-    const pick = tab => { close(); run("tab.select", { id: tab.id }); };
+    const pick = tab => { close(); if (tab.settled) run("tab.unsettle", { id: tab.id }); run("tab.select", { id: tab.id }); };
     return v_flex().id("hidden-tabs").track_focus(this.menu.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
       .when(tabs.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.menu.scroll))
       .on_key_down((e, cx) => {
@@ -220,7 +220,7 @@ export default class Tabs extends View {
     const t = theme();
     if (this.menu) return this.renderMenu(t);
     const space = spaces().find(p => p.active);
-    // 归档（tab.settle）的标签页不在标签栏露出，收进「已归档」里；它还在后台跑。
+    // 已搞定（tab.settle）的标签页不在标签栏露出，收进「已搞定」里；它还在后台跑。
     const settled = (space?.tabs ?? []).filter(tab => tab.settled);
     const shown = (space?.tabs ?? []).filter(tab => !tab.settled);
     const active = shown.findIndex(tab => tab.active);
@@ -372,10 +372,10 @@ export default class Tabs extends View {
       .when(settled.length > 0, el => el.child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
         .child(h_flex().id("tabs-archived").h(22).ml(4).px(7).gap(4).items_center().rounded(11).text_size(11.5).font_medium()
           .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-          .accessibility_label(`已归档 ${settled.length} 个标签页`).tooltip("已归档（仍在后台运行）· 点击查看")
+          .accessibility_label(`已搞定 ${settled.length} 个标签页`).tooltip("已搞定（仍在后台运行）· 点击查看")
           .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "musey-zh-sheet-tabs", kind: "popup", width: 220,
             height: Math.min(310, settled.length * 31 + 10), props: { hidden: settled.map(tab => tab.id) } }))
-          .child(svg("mods/musey-todo/todo.svg").size(12)).child(`已归档 ${settled.length}`))))
+          .child(svg("mods/workspace-chrome/archive.svg").size(12)).child(`已搞定 ${settled.length}`))))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
         .child(button("tab-new", svg("mods/musey-zh-workspace-chrome/plus.svg").size(15), "新建标签页", () => openOverlay({ mod: "musey-zh-new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
