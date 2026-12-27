@@ -145,7 +145,7 @@ export default class Notify extends View {
       .rounded(8)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .on_click(() => this.activate(item, cx))
+      .on_click((_e, cx) => this.activate(item, cx))
       .child(
         item.icon
           ? image(item.icon).w(18).h(18).flex_none()
