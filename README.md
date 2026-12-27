@@ -22,7 +22,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | `mods/musey-auto-title/` | 终端标签自动改名；Go 源码在 `vendor/herdr-auto-title/`，安装时现编 |
 | `mods/musey-quiet/` | 窗格标题和通知条的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
-| `mcp/musey/` | 只读 MCP server：stdio，向 Codex 提供会话、上下文、待办、归档、定时任务 5 个只读工具 |
+| `mcp/musey/` | MCP server（stdio）：5 个只读工具 + 4 个受控动作工具（发话、归档/恢复、添加待办） |
 | `themes/musey-light.json` | 浅色主题 `musey-light` |
 | `install.sh` | 一键安装 |
 
@@ -92,13 +92,31 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 `~/.config/herdr-app/data/musey-hooks/config.json` 写 `{"autoArchive": false}` 可关闭，文件缺失或 JSON 损坏都按默认开启。
 没有游标时回放的历史事件只补状态，不补通知，也不补归档。
 
-## MCP（只读）
+## MCP
 
-`mcp/musey/server.py` 是只用 Python 标准库的 stdio MCP server，只读本机数据：
-`sessions_list`、`session_context`、`todo_list`、`archive_list`、`scheduler_list`。
+`mcp/musey/server.py` 是只用 Python 标准库的 stdio MCP server：5 个只读工具读本机数据，4 个受控动作工具做有限写操作。
 `install.sh` 会把它装到 `~/.config/herdr-app/mcp/musey/` 并在 Codex 里注册 `musey`；
 `codex/config.toml.tmpl` 里也有同一段 `[mcp_servers.musey]`，重跑 `codex/install.sh` 不会丢。
-工具不返回密钥、token 或完整对话，返回条数有上限，日志只写 stderr；写操作不在这一版范围内。
+
+| 工具 | 类型 | 作用 |
+| --- | --- | --- |
+| `sessions_list` | 只读 | 列出本机 Codex 会话，可按关键词过滤 |
+| `session_context` | 只读 | 查看会话上下文用量 |
+| `todo_list` | 只读 | 查看待办 |
+| `archive_list` | 只读 | 查看 musey 会话归档记录 |
+| `scheduler_list` | 只读 | 查看定时任务与最近一次状态 |
+| `codex_queue` | 动作 | 校验会话 UUID 与非空消息（最长 20000 字）后，执行 `codex queue --thread <uuid> --message=<text>` 向目标会话排队发话 |
+| `codex_archive` | 动作（destructive） | 校验 UUID 后执行 `codex archive <uuid>` 归档会话 |
+| `codex_unarchive` | 动作 | 校验 UUID 后执行 `codex unarchive <uuid>` 恢复已归档会话 |
+| `todo_add` | 动作 | 向 `$HERDR_APP_HOME/data/musey-todo/tasks.json` 添加待办（字段对齐 `mods/musey-todo/lib/todo.js`）；写前重读并保留其它任务和字段，tmp + rename 原子写入 |
+
+约束：
+
+- 只调用固定参数的本机 `codex` 子命令（`subprocess` 参数数组，不走 shell），不提供任意命令执行。
+- 不返回密钥、token 或完整对话，也不回显 `codex` 的 stderr 原文；错误按类别返回中文提示，日志只写 stderr。
+- 参数有 UUID、非空与长度上限校验；`todo_add` 遇到坏 JSON 拒绝写入，不覆盖原文件。
+- 动作工具在 annotations 里标 `readOnlyHint: false`；`codex_archive` 另标 `destructiveHint: true`；是否需要确认由 Codex 的 MCP 审批设置决定。
+- 返回条数与长度有上限；`todo_add` 与待办面板同时编辑时，以最后写入者为准。
 
 ## 安装
 
@@ -119,7 +137,7 @@ sh install.sh
 4. 有 Go 就把 `vendor/herdr-auto-title` 编译到 `~/.local/bin/herdr-auto-title`。
 5. 在 Codex 里注册 `musey-context` statusline 提供方，并让 `tui.status_line_provider` 指向它；
    `~/.codex/config.toml` 里已经配了别的自定义 provider 时不动，原文件备份在 `musey-backups/` 下。
-6. 把 `mcp/musey/` 装到 `~/.config/herdr-app/mcp/musey/`，并在 Codex 里注册只读 MCP `musey`。
+6. 把 `mcp/musey/` 装到 `~/.config/herdr-app/mcp/musey/`，并在 Codex 里注册 MCP `musey`。
 
 脚本不切布局、不重启 Herdr.app、不动 Herdr 官方 mod，也不改登录服务。装完重启 Herdr.app，然后：
 
