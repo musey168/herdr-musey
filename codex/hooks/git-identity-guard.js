@@ -25,9 +25,17 @@ function stripQuotes(command) {
   return command.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/'[^']*'/g, "''");
 }
 
+// 代理常用 heredoc 写文件，正文里提到这些词不算（只剥掉 <<EOF ... EOF 的正文）。
+function stripHeredocs(command) {
+  return command.replace(
+    /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g,
+    ""
+  );
+}
+
 function violates(command) {
   if (typeof command !== "string" || !command) return false;
-  const text = stripQuotes(unwrapIdentityFlags(command));
+  const text = stripQuotes(stripHeredocs(unwrapIdentityFlags(command)));
   if (!OVERRIDE_RE.test(text)) return false;
   return text.split(/&&|\|\||[;|&\n]/).some((part) => GIT_COMMIT_RE.test(part));
 }
@@ -73,4 +81,4 @@ if (require.main === module) {
   main().catch(() => {});
 }
 
-module.exports = { violates, unwrapIdentityFlags, stripQuotes, toolCommand, REASON };
+module.exports = { violates, unwrapIdentityFlags, stripQuotes, stripHeredocs, toolCommand, REASON };

@@ -86,6 +86,18 @@ test("放行：正常的 git 命令和别的身份用法", () => {
   }
 });
 
+test("放行：heredoc 写文件时正文里提到这些词", () => {
+  for (const command of [
+    "cat > doc.md <<'EOF'\n提交时别用 git -c user.email=x 或 --author，直接 git commit\nEOF",
+    'python3 - <<EOF\nprint("git -c user.email=a@b commit")\nEOF',
+    "git commit -m \"$(cat <<'EOF'\n禁止 git -c user.email 改身份\nEOF\n)\"",
+  ]) {
+    const r = run(preToolUse(command));
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "", `不该拦：${command}`);
+  }
+});
+
 test("只认 PreToolUse，而且 tool_input 没有 command 就放行", () => {
   const other = { ...preToolUse("git -c user.email=t@t commit -m x"), hook_event_name: "PostToolUse" };
   assert.equal(run(other).stdout, "");
@@ -103,6 +115,14 @@ test("violates / toolCommand 单元检查", () => {
   assert.equal(guard.violates("git -c user.email=t@t commit -m x"), true);
   assert.equal(guard.violates("git commit -m x"), false);
   assert.equal(guard.violates(null), false);
+  assert.equal(
+    guard.violates("cat > a.txt <<'EOF'\ngit -c user.email=t@t commit -m x\nEOF"),
+    false
+  );
+  assert.equal(
+    guard.violates("cat > a.txt <<'EOF'\ngit -c user.email=t@t commit -m x\nEOF\ngit -c user.email=t@t commit -m x"),
+    true
+  );
   assert.equal(guard.toolCommand({ tool_input: { command: "echo hi" } }), "echo hi");
   assert.equal(guard.toolCommand({ tool_input: {} }), null);
 });
