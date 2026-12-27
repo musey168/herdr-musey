@@ -6,7 +6,7 @@ const NOW = 1_800_000_000_000;
 const HOUR = 60 * 60_000;
 
 function plan(session, at = NOW - 5 * 60_000) {
-  return { session_id: session, cwd: "/Users/csb/Desktop/musey-workbench", at, plan: [
+  return { session_id: session, terminal: "t1", cwd: "/Users/csb/Desktop/musey-workbench", at, plan: [
     { step: "开 worktree", status: "completed" },
     { step: "实现空间树", status: "in_progress" },
     { step: "合回 main", status: "pending" },
@@ -33,6 +33,7 @@ test("activePlans: 找不到 session 时按计划时间兜底；没有 session_i
 test("planProgress / planLabel / formatPlanTime", () => {
   const item = activePlans([plan("a")], [{ session_id: "a", ended_at: null, updated_at: NOW }], NOW)[0];
   assert.deepEqual(planProgress(item), { done: 1, total: 3 });
+  assert.equal(item.terminal, "t1");
   assert.equal(planLabel(item), "musey-workbench");
   assert.equal(planLabel({ sessionId: "01a2b8d2-e73b", cwd: "" }), "01a2b8d2");
   assert.match(formatPlanTime(NOW, NOW), /^\d\d:\d\d$/);

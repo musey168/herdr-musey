@@ -283,6 +283,14 @@ test("stateFromShared 接住坏数据", () => {
   assert.deepEqual(state.plans, []);
 });
 
+test("stateFromShared 从旧 hooks.plan 迁移到 hooks.plans", () => {
+  const plan = { session_id: "s1", plan: [{ step: "旧计划", status: "in_progress" }], at: 10 };
+  const state = stateFromShared([], {}, plan, []);
+  assert.deepEqual(state.plans, [plan]);
+  const withPlans = stateFromShared([], {}, plan, [{ session_id: "s2", plan: [], at: 20 }]);
+  assert.deepEqual(withPlans.plans.map((item) => item.session_id), ["s2"]);
+});
+
 test("notificationFor: 只有 Stop / PermissionRequest / Interrupt / PostCompact 会通知", () => {
   const now = 1_000_000;
   const stop = { event: "Stop", ts: now, payload: { last_assistant_message: "  完成\n了  ", stop_hook_active: false } };

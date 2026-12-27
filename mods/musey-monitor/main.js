@@ -62,6 +62,7 @@ const MOD = "musey-monitor";
 const LOCAL_INTERVAL_MS = 10_000;
 const CODEX_INTERVAL_MS = 3_000;
 const TOKEN_PLAN_INTERVAL_MS = 300_000;
+const TOKEN_PLAN_RETRY_MS = 30_000;
 const CODEX_HEALTH_INTERVAL_MS = 1_800_000;
 const DISK_INTERVAL_MS = 900_000;
 const TICK_MS = 2_000;
@@ -350,6 +351,7 @@ export default class Monitor extends View {
     } catch (e) {
       const error = message(e);
       this.tokenPlan = this.tokenPlan ? { ...this.tokenPlan, error } : { ...EMPTY_TOKEN_PLAN, error };
+      this.tokenPlanAt = Date.now() - TOKEN_PLAN_INTERVAL_MS + TOKEN_PLAN_RETRY_MS;
     }
   }
 
@@ -359,6 +361,7 @@ export default class Monitor extends View {
     } catch (e) {
       const error = message(e);
       this.usage = this.usage ? { ...this.usage, error } : { ...EMPTY_USAGE, error };
+      this.usageAt = Date.now() - TOKEN_PLAN_INTERVAL_MS + TOKEN_PLAN_RETRY_MS;
     }
   }
 

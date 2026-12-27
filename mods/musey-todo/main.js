@@ -342,12 +342,16 @@ export default class Todo extends View {
 
   shell(t, body) {
     const c = this.store ? counts(this.store, Date.now()) : { all: 0 };
+    const plans = this.store && !this.open ? this.livePlans() : [];
     return v_flex().id("musey-todo").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background)
       .border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .when(Boolean(this.open), (el) => el.child(this.iconButton("td-back", "‹", t, (cx) => this.closeTask(cx))))
         .child(div().flex_1().min_w(0).truncate().font_semibold().child(this.open ? "待办详情" : "待办"))
-        .when(!this.open && Boolean(this.store), (el) => el.child(div().text_size(11).text_color(t.dim).child(`${c.all} 条待办`)))
+        .when(!this.open && Boolean(this.store), (el) => el.child(h_flex().gap(6).items_center()
+          .child(div().text_size(11).text_color(t.dim).child(`我的待办 ${c.all}`))
+          .when(plans.length > 0, (x) => x.child(h_flex().id("todo-codex-count").h(20).px(7).items_center().rounded_full()
+            .bg(t.selected).text_size(10.5).text_color(t.accent).child(`Codex 正在做 ${plans.length}`)))))
         .when(Boolean(this.undo), (el) => el.child(this.textButton("td-undo", "撤销", t, (cx) => this.undoLast(cx)))))
       .child(body);
   }
@@ -379,6 +383,8 @@ export default class Todo extends View {
     const hint = this.quickHint(now);
     const plans = this.livePlans(now);
     return v_flex().flex_1().min_h(0)
+      // Codex 自己的计划放在最上面：自动同步，不用人操作。
+      .when(plans.length > 0, (el) => el.child(this.plansBlock(plans, t, now)))
       // 视图切换
       .child(h_flex().px(12).pt(10).gap(4).flex_wrap().children(VIEWS.map(([key, label]) => {
         const on = this.view === key;
@@ -408,7 +414,6 @@ export default class Todo extends View {
           .bg(this.project === p ? t.selected : t.raised).text_color(this.project === p ? t.foreground : t.muted)
           .on_click((_e, cx) => { this.project = this.project === p ? "" : p; cx.notify(); }).child(`@${p}`)))))
       .when(Boolean(this.error), (el) => el.child(div().px(14).pt(6).text_size(11.5).text_color(t.ansi1).child(this.error)))
-      .when(plans.length > 0, (el) => el.child(this.plansBlock(plans, t, now)))
       // 列表
       .child(div().id("todo-list").flex_1().min_h(0).mt(6).overflow_y_scrollbar()
         .when(groups.length === 0, (el) => el.child(this.empty(t)))
@@ -427,13 +432,16 @@ export default class Todo extends View {
   }
 
   plansBlock(plans, t, now = Date.now()) {
-    return v_flex().id("todo-codex-plans").mx(12).mt(8).gap(6)
+    const shown = plans.slice(0, 3);
+    const hidden = plans.length - shown.length;
+    return v_flex().id("todo-codex-plans").flex_none().px(12).pt(10).pb(10).gap(6).border_b(1).border_color(t.border)
       .child(h_flex().gap(6).items_center()
         .child(div().font_semibold().text_size(11.5).child("Codex 正在做"))
-        .child(div().text_size(10).text_color(t.dim).child("自动同步计划，不用你操作"))
+        .child(div().text_size(10).text_color(t.dim).child("自动跟随计划，不用手动导入"))
         .child(div().flex_1())
         .child(div().text_size(10.5).text_color(t.dim).child(`${plans.length} 个会话`)))
-      .children(plans.map((plan) => this.planCard(plan, t, now)));
+      .children(shown.map((plan) => this.planCard(plan, t, now)))
+      .when(hidden > 0, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(`还有 ${hidden} 个会话的计划`)));
   }
 
   planCard(plan, t, now = Date.now()) {
@@ -441,6 +449,7 @@ export default class Todo extends View {
     const { done, total } = planProgress(plan);
     const session = plan.session;
     const meta = [
+      plan.terminal,
       planLabel(plan),
       formatPlanTime(plan.at, now) ? `${formatPlanTime(plan.at, now)} 更新` : "",
       session?.last_tool ? `最近 ${session.last_tool}` : "",
@@ -479,10 +488,10 @@ export default class Todo extends View {
   empty(t) {
     if (this.search.value().trim() || this.tag || this.project) return div().p(16).text_size(12).text_color(t.muted).child("没有匹配的待办。");
     if (this.view === "today") return div().p(16).text_size(12).text_color(t.muted)
-      .child("今天没有到期的待办。在上面的输入框里写一句，例如「明天 15:00 交报告 #工作 !高」。");
-    if (this.view === "upcoming") return div().p(16).text_size(12).text_color(t.muted).child("接下来没有排期的待办。");
-    if (this.view === "archived") return div().p(16).text_size(12).text_color(t.muted).child("还没有归档的待办。");
-    return div().p(16).text_size(12).text_color(t.muted).child("还没有待办。");
+      .child("我的待办里今天没有到期的任务。在上面的输入框里写一句，例如「明天 15:00 交报告 #工作 !高」。");
+    if (this.view === "upcoming") return div().p(16).text_size(12).text_color(t.muted).child("接下来没有排期的我的待办。");
+    if (this.view === "archived") return div().p(16).text_size(12).text_color(t.muted).child("还没有归档的我的待办。");
+    return div().p(16).text_size(12).text_color(t.muted).child("我的待办还是空的。");
   }
 
   row(task, t) {
