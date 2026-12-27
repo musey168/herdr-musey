@@ -2,6 +2,8 @@
 
 musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时任务、待办、会话归档、中文界面，以及可一键还原的 Codex 配置。
 
+![musey-workbench 架构图](docs/architecture.svg)
+
 ![musey 布局（深色）](assets/overview-dark.png)
 
 浅色外观用仓库里的 `musey-light` 主题：
@@ -27,6 +29,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | `mods/musey-link/` | 终端文件链接 handler：Ctrl/Cmd 点文件路径用系统默认程序打开 |
 | `mods/musey-quiet/` | 窗格标题和通知条的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
+| `herdr-core/templates/` | herdr-core 模板：`reviewer` / `fix` / `test` / `release`，`hc run <模板名>` 用 |
 | `mcp/musey/` | MCP server（stdio）：5 个只读工具 + 4 个受控动作工具（发话、归档/恢复、添加待办） |
 | `themes/musey-light.json` | 浅色主题 `musey-light` |
 | `install.sh` | 一键安装 |
