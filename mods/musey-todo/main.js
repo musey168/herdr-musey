@@ -4,10 +4,11 @@
 // 数据存在 app home 的 data/musey-todo/tasks.json，不联网。
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { appHome, checking, theme, run, settings, exec, readTextFile, writeTextFile, knownAgents, home, pickFolder, shared, watchFolder } from "herdr";
+import { appHome, checking, theme, run, settings, exec, focused, readTextFile, writeTextFile, knownAgents, home, pickFolder, shared, watchFolder } from "herdr";
 import * as fs from "fs/promises";
 import { PLAN_STATUS_LABEL, PLAN_STATUS_MARK, activePlans, formatPlanTime, planLabel, planProgress } from "./lib/plan.js";
 import { parseQueueResult, parseThreadsResult, queueArgs, shortThreadId } from "./lib/queue.js";
+import { TODO_NAMES, parseTodoMd, setDone, suggestions } from "./lib/todomd.js";
 import {
   emptyStore, normalizeStore, addTask, toggleTask, updateTask, archiveTask, deleteTask, moveTask,
   setAgent, groupsFor, counts, allTags, allProjects, parseQuickAdd, agentPrompt, dueLabel, PRIORITY_LABEL,
@@ -57,6 +58,8 @@ export default class Todo extends View {
     this.threadId = null; // 选中的会话
     this.queueBusy = false; // 正在向已有会话发话
     this.saving = Promise.resolve();
+    this.md = { folder: null, file: null, items: [] }; // 当前项目自己的 TODO.md
+    this.mdAt = 0; // 上次读 TODO.md 的时间
     this.rev = shared("musey-todo.rev"); // 快速加待办写盘后 bump，这里据此重读
     this.quick = InputState.new({ placeholder: "添加待办：明天 15:00 交报告 #工作 !高" });
     this.quick.on("change", (_e, cx) => cx.notify());
@@ -81,6 +84,9 @@ export default class Todo extends View {
     });
     // 每分钟重画一次：「今天/已逾期」的分组跟着日期走。
     cx.timer.every(60_000, (cx) => { if (!this.open) cx.notify(); });
+    // 项目自己的 TODO.md：每 15 秒看一眼（换目录立刻看）。
+    cx.timer.every(15_000, (cx) => this.readTodoMd(cx));
+    this.readTodoMd(cx);
   }
 
   task(id = this.open) { return this.store?.tasks.find((t) => t.id === id) ?? null; }
@@ -314,7 +320,100 @@ export default class Todo extends View {
       const done = toggleTask(s, t.id, Date.now());
       return updateTask(done, t.id, { agent: { ...(t.agent ?? {}), confirmed: true } }, Date.now());
     });
+    const next = this.task(t.id);
+    if (next) this.tickTodoMd(next.title, next.done);
     cx.notify();
+  }
+
+  // ---- 项目自己的 TODO.md（抄 over9k-todo 的切片）----
+  readTodoMd(cx) {
+    if (checking()) return;
+    const folder = focused()?.cwd ?? this.agentFolder ?? home();
+    if (!folder) return;
+    if (this.md.folder === folder && Date.now() - this.mdAt < 15_000) return;
+    if (this.md.folder !== folder) {
+      this.md = { folder, file: null, items: [] };
+    }
+    this.mdAt = Date.now();
+    cx.spawn(async (cx) => {
+      let file = null;
+      let text = "";
+      for (const name of TODO_NAMES) {
+        try {
+          text = await fs.readFile(`${folder}/${name}`, "utf8");
+          file = name;
+          break;
+        } catch {
+          // 试下一个候选名
+        }
+      }
+      if (this.md.folder !== folder) return;
+      const items = file ? parseTodoMd(text) : [];
+      if (file === this.md.file && JSON.stringify(items) === JSON.stringify(this.md.items)) return;
+      this.md = { folder, file, items };
+      cx.notify();
+    });
+  }
+
+  addFromMd(text, cx) {
+    try {
+      this.mutate((s) => addTask(s, text, Date.now()));
+      cx.notify();
+    } catch (e) {
+      this.error = String(e?.message ?? e);
+      cx.notify();
+    }
+  }
+
+  addAllFromMd(cx) {
+    try {
+      for (const text of suggestions(this.store, this.md.items)) this.mutate((s) => addTask(s, text, Date.now()));
+      cx.notify();
+    } catch (e) {
+      this.error = String(e?.message ?? e);
+      cx.notify();
+    }
+  }
+
+  // 勾上 / 取消待办时，项目 TODO.md 里同名的 checkbox 行跟着变。
+  tickTodoMd(title, done) {
+    if (checking() || !this.md.file || !this.md.folder) return;
+    const path = `${this.md.folder}/${this.md.file}`;
+    const folder = this.md.folder;
+    (async () => {
+      try {
+        const text = await fs.readFile(path, "utf8");
+        const next = setDone(text, title, done);
+        if (next == null) return;
+        await writeTextFile(path, next, text);
+        if (this.md.folder === folder) this.md.items = parseTodoMd(next);
+      } catch {
+        // 读不到或被别人刚改过：下一轮 15 秒重读会拿到最新
+      }
+    })();
+  }
+
+  toggle(task, cx) {
+    this.mutate((s) => toggleTask(s, task.id, Date.now()));
+    const next = this.task(task.id);
+    if (next) this.tickTodoMd(next.title, next.done);
+    cx.notify();
+  }
+
+  mdBlock(t, cx) {
+    const sug = suggestions(this.store, this.md.items);
+    const header = h_flex().gap(6).items_center()
+      .child(div().font_semibold().text_size(11.5).child("项目 TODO.md"))
+      .child(div().text_size(10).text_color(t.dim).child(this.md.file ?? ""))
+      .child(div().flex_1())
+      .when(sug.length > 0, (el) => el.child(this.textButton("todo-md-all", "全部加入", t, (cx) => this.addAllFromMd(cx))));
+    return v_flex().id("todo-md").flex_none().px(12).pt(10).pb(10).gap(6).border_b(1).border_color(t.border)
+      .child(header)
+      .when(sug.length === 0, (el) => el.child(div().text_size(10.5).text_color(t.dim).child("TODO.md 的条目都已在待办里。")))
+      .children(sug.slice(0, 5).map((text, i) => h_flex().id(`todo-md-item-${i}`).gap(6).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(text))
+        .child(this.textButton(`todo-md-add-${i}`, "加入待办", t, (cx) => this.addFromMd(text, cx)))))
+      .when(sug.length > 5, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(`还有 ${sug.length - 5} 条`)));
   }
 
   // ---- 画面 ----
@@ -322,7 +421,7 @@ export default class Todo extends View {
     const t = theme();
     if (this.store === null) return this.shell(t, div().p(14).text_color(t.dim).child("加载中…"));
     this.syncExternal(cx);
-    return this.shell(t, this.open ? this.detail(t) : this.body(t));
+    return this.shell(t, this.open ? this.detail(t) : this.body(t, cx));
   }
 
   // 快速加待办（musey-quick）直接写同一个 tasks.json：它写完后 bump shared("musey-todo.rev")，
@@ -376,7 +475,8 @@ export default class Todo extends View {
       .child(Input.new(state).h_full().w_full().text_size(12));
   }
 
-  body(t) {
+  body(t, cx) {
+    this.readTodoMd(cx); // 换了目录立刻读，不等 15 秒的定时器
     const now = Date.now(), c = counts(this.store, now);
     const groups = groupsFor(this.store, this.view, { now, query: this.search.value(), tag: this.tag, project: this.project });
     const tags = allTags(this.store), projects = allProjects(this.store);
@@ -385,6 +485,8 @@ export default class Todo extends View {
     return v_flex().flex_1().min_h(0)
       // Codex 自己的计划放在最上面：自动同步，不用人操作。
       .when(plans.length > 0, (el) => el.child(this.plansBlock(plans, t, now)))
+      // 项目自己的 TODO.md：只列还没进待办的条目。
+      .when(Boolean(this.md.file), (el) => el.child(this.mdBlock(t, cx)))
       // 视图切换
       .child(h_flex().px(12).pt(10).gap(4).flex_wrap().children(VIEWS.map(([key, label]) => {
         const on = this.view === key;
@@ -506,7 +608,7 @@ export default class Todo extends View {
         .when(task.done, (el) => el.bg(t.ansi2))
         .tooltip(task.done ? "取消完成" : "完成")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { cx.stop_propagation(); this.mutate((s) => toggleTask(s, task.id, Date.now())); cx.notify(); })
+        .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(task, cx); })
         .when(task.done, (el) => el.child(svg("mods/musey-todo/check.svg").size(11).text_color(t.solid_foreground))))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().truncate().text_size(12.5).when(task.done, (el) => el.line_through().text_color(t.dim)).child(task.title))
@@ -604,7 +706,7 @@ export default class Todo extends View {
               .child(div().min_w(0).truncate().text_size(10.5).text_color(t.dim)
                 .child(`上次发给：${task.thread.name || "未命名会话"} · ${shortThreadId(task.thread.id)}`)))))
         .child(h_flex().gap(6)
-          .child(this.textButton("td-toggle", task.done ? "恢复未完成" : "标记完成", t, (cx) => { this.mutate((s) => toggleTask(s, task.id, Date.now())); cx.notify(); }))
+          .child(this.textButton("td-toggle", task.done ? "恢复未完成" : "标记完成", t, (cx) => this.toggle(task, cx)))
           .child(this.textButton("td-archive", task.archived ? "取消归档" : "归档", t, (cx) => { this.mutate((s) => archiveTask(s, task.id, !task.archived, Date.now())); cx.notify(); }))
           .child(div().flex_1())
           .child(this.textButton("td-delete", "删除", t, (cx) => {
