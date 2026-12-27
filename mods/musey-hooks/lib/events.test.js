@@ -323,13 +323,15 @@ test("notificationFor: 只有 Stop / PermissionRequest / Interrupt / PostCompact
   );
 });
 
-test("notificationFor: 避开聚焦中 / OSC 7501 已提醒 / 续跑 / 旧事件", () => {
+test("notificationFor: 避开前台聚焦中 / needs you 已提醒 / 续跑 / 旧事件", () => {
   const now = 1_000_000;
   const stop = { event: "Stop", ts: now, payload: { last_assistant_message: "done", stop_hook_active: false } };
 
   assert.equal(notificationFor(stop, { focused: true, status: "working" }, now), null);
-  assert.equal(notificationFor(stop, { focused: false, status: "done" }, now), null);
-  assert.equal(notificationFor(stop, { focused: false, status: "blocked" }, now), null);
+  // 窗口不在前台（切去别的 app）时，即使终端在 Herdr 里仍聚焦也要提醒。
+  assert.ok(notificationFor(stop, { focused: true, status: "working" }, now, false));
+  // Herdr 的 Codex finished 已被 musey-notify 隐藏，Stop 由 hooks 通知，不能因 status done 吞掉。
+  assert.ok(notificationFor(stop, { focused: false, status: "done" }, now));
   assert.ok(notificationFor(stop, { focused: false, status: "working" }, now));
   assert.equal(notificationFor({ ...stop, payload: { ...stop.payload, stop_hook_active: true } }, null, now), null);
   assert.equal(notificationFor({ ...stop, ts: now - NOTIFY_MAX_AGE_MS - 1 }, null, now), null);
@@ -337,10 +339,12 @@ test("notificationFor: 避开聚焦中 / OSC 7501 已提醒 / 续跑 / 旧事件
 
   const permission = { event: "PermissionRequest", ts: now, payload: { tool_name: "shell" } };
   assert.equal(notificationFor(permission, { focused: false, status: "blocked" }, now), null);
+  assert.equal(notificationFor(permission, { focused: true, status: "blocked" }, now, false), null);
   assert.ok(notificationFor(permission, { focused: false, status: "working" }, now));
 
   const compact = { event: "PostCompact", ts: now, payload: { trigger: "auto" } };
   assert.equal(notificationFor(compact, { focused: true, status: "working" }, now), null);
+  assert.ok(notificationFor(compact, { focused: true, status: "working" }, now, false));
   assert.equal(notificationFor({ ...compact, ts: now - NOTIFY_MAX_AGE_MS - 1 }, null, now), null);
   assert.ok(notificationFor(compact, { focused: false, status: "working" }, now));
 });
