@@ -155,3 +155,9 @@ test("通知卡片点击用事件里的 cx，不捕获 render 时的 cx", () => 
   assert.match(code, /\.on_click\(\(_e, cx\) => this\.activate\(item, cx\)\)/);
   assert.doesNotMatch(code, /\.on_click\(\(\) => this\.activate\(item, cx\)\)/);
 });
+
+test("隐藏的通知也会关掉 Herdr 的 toast overlay", () => {
+  const code = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(code, /if \(isHidden\(p\)\) return false;/);
+  assert.match(code, /if \(!deferred\) closeOverlay\(p\.overlay\);/);
+});

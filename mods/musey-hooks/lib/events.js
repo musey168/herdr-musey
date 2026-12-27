@@ -328,12 +328,12 @@ export function applyEvents(state, events) {
   return { state: current, touched };
 }
 
-export function notificationFor(event, agent, now = Date.now()) {
+export function notificationFor(event, agent, now = Date.now(), windowActive = true) {
   if (!isObject(event)) return null;
   const name = event.event;
   if (name !== "Stop" && name !== "PermissionRequest" && name !== "Interrupt" && name !== "PostCompact") return null;
-  if (agent && agent.focused) return null; // 用户正看着这个终端
-  if (agent && (agent.status === "blocked" || agent.status === "done")) return null; // Herdr 的 OSC 7501 已提醒
+  if (windowActive && agent && agent.focused) return null; // 窗口在前台且用户正看着这个终端
+  if (name === "PermissionRequest" && agent && agent.status === "blocked") return null; // Herdr 的 OSC 7501 已弹 needs you
   const ts = Number(event.ts);
   if (Number.isFinite(ts) && ts > 0 && now - ts > NOTIFY_MAX_AGE_MS) return null; // 窗口关着时攒下的旧事件不补弹
   const payload = isObject(event.payload) ? event.payload : {};
