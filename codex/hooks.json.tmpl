@@ -184,6 +184,15 @@
             "timeout": 2
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/worktree-sweep.js\"",
+            "timeout": 3
+          }
+        ]
       }
     ]
   }
