@@ -28,7 +28,7 @@ test("Korean: keys, messages with a value, schedules", () => {
 // Every L("…") key in the code, and every message the code throws as a plain string, has a text in
 // each language: a key that is renamed in the code and not here would quietly show English.
 test("each language has every key the code uses", () => {
-  const code = ["main.js", "engine.js", "schedule.js"].map((f) => readFileSync(here(f), "utf8")).join("\n");
+  const code = ["main.js", "engine.js", "schedule.js", "codex.js"].map((f) => readFileSync(here(f), "utf8")).join("\n");
   const used = new Set();
   for (const m of code.matchAll(/\bL\((?:[^"'`()]*\? )?"((?:[^"\\]|\\.)*)"(?: : "((?:[^"\\]|\\.)*)")?/g)) for (const k of m.slice(1)) if (k) used.add(k.replace(/\\(.)/g, "$1"));
   for (const m of code.matchAll(/new Error\((["'])((?:(?!\1)[^\\]|\\.)*)\1\)/g)) used.add(m[2].replace(/\\(.)/g, "$1"));

@@ -19,8 +19,10 @@ What a script is:
 - One file, ${dir}/jobs/<name>.js. The file name is its name in the panel. Saving the file is all the setup: the panel reloads by itself.
 - It default-exports { about, schedule, keepHistory, async poll(ctx), async handle(item, ctx), async ended(thread, ctx) }. ended and keepHistory ("30d", the default: days of history kept) are optional; about is one line saying what it does.
 - At each scheduled time, poll returns items [{ key, ...data }], and handle runs once for each key never seen before. Put into the key whatever should make an item count as new again.
-- It may use only ctx: exec, start, send, thread, notify, skip, state, spaces, panes, terminals, home. No imports, no setTimeout, no top-level await, nothing kept between rounds except through ctx.state.
+- It may use only ctx: exec, codexQueue, codexExec, start, send, thread, notify, skip, state, spaces, panes, terminals, home. No imports, no setTimeout, no top-level await, nothing kept between rounds except through ctx.state.
 - ctx.exec(cmd, args, { cwd, timeout }) stops a program after 30 seconds unless timeout (ms, at most 600000) gives it more: give a slow download or build enough.
+- ctx.codexQueue(threadId, text) queues a message for an existing Codex session (a thread UUID) with the official \`codex queue\`; the row reads handled with "queued to <short id>". It throws when the queue failed.
+- ctx.codexExec(prompt, { cwd, timeout }) runs \`codex exec\` once without a tab (120 seconds unless timeout in ms gives more, at most 600000) and resolves with { code, text, tokens? }: the final message text and the token usage from turn.completed. The row reads handled with a summary of the reply; a failed run throws with a stderr summary.
 - Values that are mine (repo paths, names, prompts) go in constants at the top of the file.
 - A script must not delete, push, post, merge or pay on its own. If what I ask needs one of those, ask me first and say so in its about line.
 
@@ -39,7 +41,7 @@ If the format or a ctx function is unclear, read ${dir}/examples/worktree-cleanu
 Rules for the change:
 - Change only what I ask for. Keep the rest of the file, its comments and its style as they are.
 - Keep the file's name: it is the script's name, it is in the labels of the terminals that hold its threads, and other mods may read its state under that name.
-- A script default-exports { about, schedule, async poll(ctx), async handle(item, ctx), async ended(thread, ctx) } and may use only ctx: exec, start, send, thread, notify, skip, state, spaces, panes, terminals, home. No imports, no setTimeout, no top-level await, nothing kept between rounds except through ctx.state.
+- A script default-exports { about, schedule, async poll(ctx), async handle(item, ctx), async ended(thread, ctx) } and may use only ctx: exec, codexQueue, codexExec, start, send, thread, notify, skip, state, spaces, panes, terminals, home. No imports, no setTimeout, no top-level await, nothing kept between rounds except through ctx.state.
 - Each key that poll returns is handled once, ever. If the change alters what the keys look like, every item still there counts as new and is handled again on the next round: tell me before you do that, and say what would be handled again.
 - The panel may hold its own schedule and about line for this script, laid over the file's. If I only want the times or the description changed, tell me to use Edit in the panel instead, or Reset to the file there if the file's values should win.
 - A script must not delete, push, post, merge or pay on its own. If what I ask needs one of those, ask me first and say so in its about line.
