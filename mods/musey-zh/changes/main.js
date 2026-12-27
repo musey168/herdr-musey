@@ -1,6 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, run, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { reviewTab } from "./lib/review.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -283,6 +284,11 @@ export default class Changes extends View {
     cx.notify();
   }
 
+  review() {
+    if (!this.root) return;
+    run("tab.new", reviewTab(this.root, spaces().find((s) => s.active)?.id));
+  }
+
   gutter(size) { return Math.ceil(this.gutterChars * charWidth(size)) + 2; }
 
   diffRow({ kind, number, text }, t, size) {
@@ -310,7 +316,9 @@ export default class Changes extends View {
         .when(!bare, el => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child("变更"))
         .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${this.files.length} 个文件`))
-        .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`)))
+        .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`))
+        .when(Boolean(this.root), (el) => el.child(div().id("codex-review").h(22).px(8).flex().items_center().rounded(6).border_1().border_color(t.border)
+          .bg(t.raised).text_color(t.muted).text_size(11).cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => this.review()).child("Codex 审查"))))
       // overflow_y_scrollbar() wraps the list, so its flex sizing never reached the panel's layout.
       .child(div().flex_1().min_h(44).max_h(this.files.length * 28 + 12).relative().border_b(1).border_color(t.border)
         .child(v_flex().id("changes-list").absolute().inset_0().overflow_y_scroll().p(6).children(this.files.map((f) => {
