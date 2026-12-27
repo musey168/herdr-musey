@@ -31,6 +31,7 @@ export default class Approvals extends View {
     this.history = [];
     this.asks = []; // Codex 停在提问上的会话
     this.replies = new Map(); // ask id -> InputState
+    this.answeredAt = new Map(); // ask id -> 我回答的时间（同一会话下一次 Stop 之前不再弹）
     this.answering = new Set(); // 正在 hc send 的 ask id
     this.busy = new Set(); // 正在写回复的请求 id
     this.error = null;
@@ -81,7 +82,20 @@ export default class Approvals extends View {
       text = "";
     }
     const history = parseHistory(text);
-    const asks = asksFromSessions(shared("hooks.sessions"), Date.now());
+    const now = Date.now();
+    const asks = asksFromSessions(shared("hooks.sessions"), now).filter((ask) => {
+      const answered = this.answeredAt.get(ask.id);
+      return !answered || ask.at > answered;
+    });
+    // InputState 只能在 init 或事件回调里建，不能在 render 里建，所以新卡片的输入框在这里建好。
+    for (const ask of asks) {
+      if (this.replies.has(ask.id)) continue;
+      const state = InputState.new({ placeholder: "回答它…（回车发送）" });
+      state.on("submit", (_e, cx) => this.answer(ask, cx));
+      this.replies.set(ask.id, state);
+    }
+    const live = new Set(asks.map((ask) => ask.id));
+    for (const id of [...this.replies.keys()]) if (!live.has(id)) this.replies.delete(id);
 
     if (
       JSON.stringify(next) !== JSON.stringify(this.pending) ||
@@ -115,17 +129,6 @@ export default class Approvals extends View {
     if (item.terminal) run("agent.focus", { terminal: item.terminal });
   }
 
-  // 每条提问一个输入框（按 ask id 缓存）。
-  replyInput(ask, cx) {
-    let state = this.replies.get(ask.id);
-    if (!state) {
-      state = InputState.new({ placeholder: "回答它…（回车发送）" });
-      state.on("submit", (_e, cx) => this.answer(ask, cx));
-      this.replies.set(ask.id, state);
-    }
-    return state;
-  }
-
   // 答案用 `hc send` 发回那个终端；发送后会话会收到 UserPromptSubmit，卡片自己消失。
   async answer(ask, cx) {
     const state = this.replies.get(ask.id);
@@ -139,6 +142,7 @@ export default class Approvals extends View {
       if (r.code !== 0) throw new Error((r.stderr || r.stdout || "").trim() || `hc send 退出码 ${r.code}`);
       state.set_value("");
       this.replies.delete(ask.id);
+      this.answeredAt.set(ask.id, Date.now());
       this.asks = this.asks.filter((item) => item.id !== ask.id);
     } catch (e) {
       this.error = `发送失败：${e?.message ?? e}`;
@@ -167,25 +171,32 @@ export default class Approvals extends View {
   }
 
   askCard(ask, t, cx) {
-    const state = this.replyInput(ask, cx);
+    const state = this.replies.get(ask.id);
     const sending = this.answering.has(ask.id);
+    let actions = h_flex().gap(6).items_center();
+    if (state) {
+      actions = actions.child(
+        div().id(`ask-reply-${ask.id}`).h(28).flex_1().min_w(0).px(9).flex().items_center().rounded(7)
+          .border_1().border_color(t.input).bg(t.background)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .child(Input.new(state).h_full().w_full().text_size(12)),
+      );
+      if (ask.terminal) {
+        actions = actions.child(this.button(`ask-send-${ask.id}`, sending ? "发送中…" : "发送", t, true,
+          (cx) => this.answer(ask, cx)));
+      }
+    }
+    if (ask.terminal) {
+      actions = actions.child(this.button(`ask-focus-${ask.id}`, "去终端", t, false,
+        () => this.focus({ terminal: ask.terminal })));
+    }
     return v_flex().id(`ask-${ask.id}`).p(10).gap(6).rounded(8).bg(t.raised).border_1().border_color(t.border)
       .child(h_flex().gap(6).items_center()
         .child(div().font_semibold().text_size(12).child("提问"))
         .child(div().flex_1())
         .child(div().text_size(10).text_color(t.dim).child(ageLabel(ask.at))))
       .child(div().text_size(11.5).text_color(t.muted).child(clipAsk(ask.text)))
-      .child(h_flex().gap(6).items_center()
-        .child(div().id(`ask-reply-${ask.id}`).h(28).flex_1().min_w(0).px(9).flex().items_center().rounded(7)
-          .border_1().border_color(t.input).bg(t.background)
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(Input.new(state).h_full().w_full().text_size(12)))
-        .when(Boolean(ask.terminal), (el) =>
-          el.child(this.button(`ask-send-${ask.id}`, sending ? "发送中…" : "发送", t, true,
-            (cx) => this.answer(ask, cx))))
-        .when(Boolean(ask.terminal), (el) =>
-          el.child(this.button(`ask-focus-${ask.id}`, "去终端", t, false,
-            () => this.focus({ terminal: ask.terminal })))));
+      .child(actions);
   }
 
   card(item, t) {
