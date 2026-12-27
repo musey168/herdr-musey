@@ -35,6 +35,7 @@ if [ "$DRY_RUN" = 1 ]; then
 	echo "  scripts/worktree-sweep.js"
 	echo "  scripts/sync-herdr-skills.sh"
 	echo "  skills/scope-guard/SKILL.md"
+	echo "  vendor/herdr-skills/（herdr-app / herdr-core 的 SKILL.md 快照）"
 	echo "  bailian-models.json"
 	echo "  （config.toml 含 [mcp_servers.musey]；先跑根目录 install.sh 安装 mcp/musey）"
 	echo "备份目录（有同名文件时）：$BACKUP"
@@ -68,6 +69,8 @@ cp "$REPO/hooks/worktree-sweep.js" "$CODEX_HOME/scripts/worktree-sweep.js"
 cp "$REPO/scripts/sync-herdr-skills.sh" "$CODEX_HOME/scripts/sync-herdr-skills.sh"
 cp "$REPO/skills/scope-guard/SKILL.md" "$CODEX_HOME/skills/scope-guard/SKILL.md"
 cp "$REPO/models/bailian-models.json" "$CODEX_HOME/bailian-models.json"
+mkdir -p "$CODEX_HOME/vendor/herdr-skills"
+cp -R "$REPO/../vendor/herdr-skills/." "$CODEX_HOME/vendor/herdr-skills/"
 
 chmod +x "$CODEX_HOME/scripts/session-start-context.js" \
 	"$CODEX_HOME/scripts/stop-plan-guard.js" \

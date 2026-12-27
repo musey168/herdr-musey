@@ -51,6 +51,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 | `herdr-core/templates/` | herdr-core 模板：`reviewer` / `fix` / `test` / `release`，`hc run <模板名>` 用 |
 | `mcp/musey/` | MCP server（stdio）：5 个只读工具 + 4 个受控动作工具（发话、归档/恢复、添加待办） |
 | `themes/musey-light.json` | 浅色主题 `musey-light` |
+| `vendor/` | 外部资产快照（mattpocock skills、herdr skills、ego-browser skill、herdr-auto-title）+ 版本台账，见 [vendor/README.md](vendor/README.md) |
 | `install.sh` | 一键安装 |
 
 ## 面板

@@ -10,10 +10,10 @@
 | skill | 来自 |
 | --- | --- |
 | `scope-guard` | 本仓库 `codex/skills/scope-guard/SKILL.md`（`codex/install.sh` 还原） |
-| `herdr-app`、`herdr-core` | 官方仓库的 SKILL.md，`~/.codex/scripts/sync-herdr-skills.sh` 同步 |
-| `ego-browser` | 软链 → `~/.local/share/ego/ego-skills`（ego-browser 自己安装） |
+| `herdr-app`、`herdr-core` | 官方仓库的 SKILL.md，`sync-herdr-skills.sh` 同步；版本对得上时直接用 `vendor/herdr-skills/` 快照 |
+| `ego-browser` | 软链 → `~/.local/share/ego/ego-skills`（ego-browser 自己安装）；快照在 `vendor/ego-browser-skill/` |
 | `.system/` 的 7 个：`create-statusline`、`imagegen`、`match-settings-to-the-task`、`openai-docs`、`review-agent`、`skill-creator`、`skill-installer` | Codex 自带 |
-| `mattpocock-skills:*`（39 个，engineering / productivity / in-progress / misc） | 插件 `mattpocock-skills@mattpocock` 带 |
+| `mattpocock-skills:*`（39 个，engineering / productivity / in-progress / misc） | 插件 `mattpocock-skills@mattpocock` 带；快照在 `vendor/mattpocock-skills/` |
 
 ### plugins（`~/.codex/config.toml` 的 `[marketplaces.*]` / `[plugins.*]`）
 
@@ -76,4 +76,5 @@
 ## firstmate（独立工具）
 
 - `~/firstmate`：`https://github.com/kunchenguid/firstmate` 的 clone（MIT，仓库即产品，没有单独的可执行文件）；在 Herdr 的 tab 里进这个目录跑 `codex`，`bin/fm-session-start.sh` 会接管开局。
+- 镜像：`https://github.com/musey168/firstmate`（fork，commit `edd45d8`）；全部外部资产版本见 [vendor/README.md](../vendor/README.md)。
 - 工具链已全局装（npm）：`gh-axi`、`chrome-devtools-axi`、`tasks-axi`、`quota-axi`、`lavish-axi`；它们的 SessionStart hooks 在 `~/.codex/hooks.json`（模板已同步）。`bin/fm-bootstrap.sh` 检测无缺失。
