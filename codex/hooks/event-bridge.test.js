@@ -1,0 +1,220 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import bridge from "./event-bridge.js";
+
+const SCRIPT = fileURLToPath(new URL("./event-bridge.js", import.meta.url));
+const FILE = ["data", "musey-hooks", "events.jsonl"];
+
+function run(input, env = {}) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "musey-hooks-test-"));
+  const result = spawnSync(process.execPath, [SCRIPT], {
+    input: typeof input === "string" ? input : JSON.stringify(input),
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HERDR_APP_HOME: home,
+      HC_TERMINAL_ID: "t1f2",
+      HC_SCOPE: "scope-1",
+      ...env,
+    },
+  });
+  const file = path.join(home, ...FILE);
+  const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const lines = text.trim() ? text.trim().split("\n").map((line) => JSON.parse(line)) : [];
+  const mode = fs.existsSync(file) ? fs.statSync(file).mode & 0o777 : null;
+  return { home, result, file, text, lines, mode };
+}
+
+const cleanup = (t, home) => t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+
+test("Stop 写出裁剪后的事件行，0600，stdout 为空", (t) => {
+  const r = run({
+    hook_event_name: "Stop",
+    session_id: "s1",
+    turn_id: "turn-1",
+    cwd: "/tmp/project",
+    last_assistant_message: "代".repeat(3000),
+    stop_hook_active: false,
+    model: "gpt-5",
+  });
+  cleanup(t, r.home);
+  assert.equal(r.result.status, 0);
+  assert.equal(r.result.stdout, "");
+  assert.equal(r.mode, 0o600);
+  assert.equal(r.lines.length, 1);
+  const e = r.lines[0];
+  assert.equal(e.v, 1);
+  assert.equal(e.event, "Stop");
+  assert.equal(e.session_id, "s1");
+  assert.equal(e.turn_id, "turn-1");
+  assert.equal(e.cwd, "/tmp/project");
+  assert.equal(e.terminal, "t1f2");
+  assert.equal(e.hc_scope, "scope-1");
+  assert.ok(typeof e.ts === "number" && e.ts > 0);
+  assert.deepEqual(e.payload, {
+    last_assistant_message: `${"代".repeat(2000)}…`,
+    stop_hook_active: false,
+  });
+});
+
+test("PostModelRequest 保留 token_usage 与请求状态", (t) => {
+  const r = run({
+    hook_event_name: "PostModelRequest",
+    session_id: "s1",
+    turn_id: "turn-2",
+    model: "gpt-5",
+    kind: "sampling",
+    request_id: "req-1",
+    attempt_number: 1,
+    status: "completed",
+    response_id: "resp-1",
+    error: null,
+    token_usage: {
+      input_tokens: 100,
+      cached_input_tokens: 40,
+      output_tokens: 20,
+      reasoning_output_tokens: 5,
+      total_tokens: 125,
+      secret_extra: "drop me",
+    },
+  });
+  cleanup(t, r.home);
+  assert.equal(r.result.stdout, "");
+  assert.equal(r.lines.length, 1);
+  assert.deepEqual(r.lines[0].payload, {
+    token_usage: {
+      input_tokens: 100,
+      cached_input_tokens: 40,
+      output_tokens: 20,
+      reasoning_output_tokens: 5,
+      total_tokens: 125,
+    },
+    status: "completed",
+    response_id: "resp-1",
+    error: null,
+    model: "gpt-5",
+    kind: "sampling",
+    request_id: "req-1",
+    attempt_number: 1,
+  });
+});
+
+test("PostToolUse(update_plan) 保留 plan 与 explanation", (t) => {
+  const r = run({
+    hook_event_name: "PostToolUse",
+    session_id: "s1",
+    turn_id: "turn-3",
+    tool_name: "update_plan",
+    tool_input: {
+      explanation: "先做事件桥",
+      plan: [
+        { step: "写 event-bridge", status: "completed" },
+        { step: "接 mod", status: "in_progress" },
+      ],
+    },
+    tool_response: { huge: "x".repeat(5000) },
+  });
+  cleanup(t, r.home);
+  assert.equal(r.lines[0].event, "PostToolUse");
+  assert.deepEqual(r.lines[0].payload, {
+    tool_name: "update_plan",
+    tool_input: {
+      plan: [
+        { step: "写 event-bridge", status: "completed" },
+        { step: "接 mod", status: "in_progress" },
+      ],
+      explanation: "先做事件桥",
+    },
+  });
+});
+
+test("SessionEnd 保留 reason", (t) => {
+  const r = run({
+    hook_event_name: "SessionEnd",
+    session_id: "s1",
+    cwd: "/tmp/project",
+    transcript_path: "/tmp/rollout.jsonl",
+    reason: "other",
+  });
+  cleanup(t, r.home);
+  assert.equal(r.lines.length, 1);
+  assert.equal(r.lines[0].event, "SessionEnd");
+  assert.deepEqual(r.lines[0].payload, { reason: "other" });
+});
+
+test("PermissionRequest 截断过大的 tool_input，小对象原样保留", (t) => {
+  const big = run({
+    hook_event_name: "PermissionRequest",
+    session_id: "s1",
+    tool_name: "shell",
+    tool_input: { command: "x".repeat(4000) },
+  });
+  cleanup(t, big.home);
+  assert.equal(big.lines[0].payload.tool_name, "shell");
+  assert.equal(typeof big.lines[0].payload.tool_input, "string");
+  assert.ok(big.lines[0].payload.tool_input.endsWith("…"));
+
+  const small = run({
+    hook_event_name: "PermissionRequest",
+    session_id: "s1",
+    tool_name: "shell",
+    tool_input: { command: "ls" },
+  });
+  cleanup(t, small.home);
+  assert.deepEqual(small.lines[0].payload.tool_input, { command: "ls" });
+});
+
+test("坏 JSON / 空 stdin 静默退出，不写文件", (t) => {
+  for (const raw of ["not json", "", "{"] ) {
+    const r = run(raw);
+    cleanup(t, r.home);
+    assert.equal(r.result.status, 0);
+    assert.equal(r.result.stdout, "");
+    assert.equal(r.text, "");
+  }
+});
+
+test("多次运行追加多行；已有文件权限也改成 0600", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "musey-hooks-test-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, "data", "musey-hooks");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "events.jsonl");
+  fs.writeFileSync(file, "", { mode: 0o644 });
+  fs.chmodSync(file, 0o644);
+  for (const event of ["Stop", "SessionEnd"]) {
+    const result = spawnSync(process.execPath, [SCRIPT], {
+      input: JSON.stringify({ hook_event_name: event, session_id: "s1" }),
+      encoding: "utf8",
+      env: { ...process.env, HERDR_APP_HOME: home },
+    });
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout, "");
+  }
+  const lines = fs.readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(lines.map((line) => line.event), ["Stop", "SessionEnd"]);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+test("normalizeEvent 带默认值与未知事件", () => {
+  const e = bridge.normalizeEvent({ hook_event_name: "Interrupt", session_id: "s1" }, {}, 123);
+  assert.deepEqual(e, {
+    v: 1,
+    event: "Interrupt",
+    ts: 123,
+    session_id: "s1",
+    turn_id: null,
+    cwd: null,
+    terminal: null,
+    hc_scope: null,
+    payload: {},
+  });
+  assert.equal(bridge.normalizeEvent({}, {}, 123), null);
+  assert.equal(bridge.normalizeEvent(null, {}, 123), null);
+  assert.deepEqual(bridge.normalizeEvent({ hook_event_name: "FutureEvent" }, {}, 123).payload, {});
+});

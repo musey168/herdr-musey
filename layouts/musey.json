@@ -485,6 +485,17 @@
       },
       "edge": "bottom",
       "align": "end"
+    },
+    {
+      "id": "hooks-engine",
+      "content": {
+        "mod": "musey-hooks",
+        "props": {
+          "headless": true
+        }
+      },
+      "edge": "bottom",
+      "align": "end"
     }
   ],
   "cloned_from": {
