@@ -54,6 +54,7 @@ install_mod "$REPO/mods/musey-codex" musey-codex
 install_mod "$REPO/mods/herdr-scheduler" herdr-scheduler
 install_mod "$REPO/mods/musey-todo" musey-todo
 install_mod "$REPO/mods/musey-archive" musey-archive
+install_mod "$REPO/mods/musey-hooks" musey-hooks
 
 for dir in "$REPO"/mods/musey-quiet/*/; do
 	[ -f "$dir/mod.json" ] || continue

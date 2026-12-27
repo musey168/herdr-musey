@@ -9,6 +9,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "startup|resume|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
       }
     ],
     "Stop": [
@@ -18,6 +29,76 @@
             "type": "command",
             "command": "node \"{{CODEX_HOME}}/scripts/stop-plan-guard.js\"",
             "timeout": 20
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 2,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "update_plan",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostModelRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
           }
         ]
       }
