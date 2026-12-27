@@ -99,6 +99,13 @@ const KO = {
   "cwd must be a string": "cwd는 문자열이어야 합니다", "timeout must be a positive number of milliseconds": "timeout은 양의 밀리초여야 합니다",
   "codex command not found": "codex 명령을 찾을 수 없습니다",
   "codex exec returned no final message": "codex exec가 최종 메시지를 반환하지 않았습니다",
+  "Target": "대상", "New agent": "새 에이전트", "Existing Codex session": "기존 Codex 세션", "Codex session": "Codex 세션",
+  "The prompt is queued to this session with codex queue. No new agent or tab.": "이 세션에 codex queue로 프롬프트를 보냅니다. 새 에이전트나 탭은 열지 않습니다.",
+  "No Codex sessions found.": "Codex 세션을 찾지 못했습니다.", "pick a Codex session": "Codex 세션을 고르세요",
+  "pick a valid Codex session": "올바른 Codex 세션을 고르세요", "Untitled session": "제목 없는 세션", "unknown folder": "알 수 없는 폴더",
+  "Session": "세션", "session {0}": "세션 {0}", "couldn't read Codex sessions": "Codex 세션을 읽지 못했습니다",
+  "no Codex sessions found": "Codex 세션이 없습니다",
+  "thread target needs a Codex session id (UUID)": "Codex 세션 ID(UUID)가 필요합니다", "thread name must be text": "세션 이름은 텍스트여야 합니다",
 };
 
 // Messages with a value inside, which can't be keys: English pattern, then the text ($1 is the value).
@@ -208,6 +215,12 @@ const ZH = {
   "cwd must be a string": "cwd 必须是路径字符串", "timeout must be a positive number of milliseconds": "timeout 必须是正的毫秒数",
   "codex command not found": "找不到 codex 命令",
   "codex exec returned no final message": "codex exec 没有返回最终消息",
+  "Target": "发给", "New agent": "新开 agent", "Existing Codex session": "已有 Codex 会话", "Codex session": "Codex 会话",
+  "The prompt is queued to this session with codex queue. No new agent or tab.": "用 codex queue 把 prompt 发到这个会话，不开新 agent 或 tab。",
+  "No Codex sessions found.": "没找到 Codex 会话。", "pick a Codex session": "要选一个 Codex 会话", "pick a valid Codex session": "选一个有效的 Codex 会话",
+  "Untitled session": "未命名会话", "unknown folder": "未知文件夹", "Session": "会话", "session {0}": "会话 {0}",
+  "couldn't read Codex sessions": "读取 Codex 会话失败", "no Codex sessions found": "没找到 Codex 会话",
+  "thread target needs a Codex session id (UUID)": "要填 Codex 会话 ID（UUID）", "thread name must be text": "会话名称必须是文本",
 };
 
 const ZH_PATTERNS = [

@@ -164,6 +164,8 @@ Codex 健康（`codex doctor --json`）30 分钟一次；面板不在窗口里�
 定时任务就是 `mods/herdr-scheduler/jobs/` 下的一个 JS 文件，面板上点「新建定时任务」会替你写；
 字段说明看 `mods/herdr-scheduler/examples/`。它跑在 Herdr.app 里，没有常驻服务，Herdr 关掉就不跑；
 布局里另外挂了一个 headless 副本，右侧面板收起来时也能按时触发。
+新建/编辑时「发给」可以选「新开 agent」或「已有 Codex 会话」：选已有会话时，到点用 `codex queue`
+把 prompt 发进那个会话，不开新 agent 或 tab（会话列表来自 `musey-codex` 的 `codex_sessions.py`）。
 
 ![定时任务](assets/scheduler.png)
 
