@@ -93,27 +93,27 @@ export default class SheetSide extends View {
     if (this.spaces.activeAt >= 0) this.scroll.scroll_to_item(this.spaces.activeAt);
   }
 
-  // 「收件箱 2 个需要你」/「空间 2 个需要你」：标题跟着视图走。
+  // 「收件箱 2 个需要你」/「空间树 2 个需要你」：标题跟着视图走。
   spaceTitle(t) {
     const blocked = agents().filter((a) => a.status === "blocked").length;
     const inbox = this.spaces?.inboxMode !== false;
-    return h_flex().gap(6).items_center().child(inbox ? "收件箱" : "空间")
+    return h_flex().gap(6).items_center().child(inbox ? "收件箱" : "空间树")
       .when(blocked > 0, (el) => el.child(div().text_color(t.blocked).child(`${blocked} 个需要你`)));
   }
 
-  // 收件箱 ⇄ 空间列表：标题行右边的小字按钮（T3 的 Inbox / Lists 两套侧栏）。
+  // 收件箱 ⇄ 空间树：标题行右边的小字按钮。
   viewToggle(t) {
     const inbox = this.spaces?.inboxMode !== false;
     return h_flex().id("sheet-view-toggle").h(24).px(6).flex_none().items_center().rounded(5)
       .text_size(11.5).text_color(t.dim).cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(inbox ? "看空间列表" : "回到收件箱")
+      .tooltip(inbox ? "看空间树" : "回到收件箱")
       .on_mouse_down("left", (_e, cx) => cx.stopPropagation())
       .on_click((_e, cx) => {
         this.spaces?.toggleView();
         cx.notify();
       })
-      .child(inbox ? "空间" : "收件箱");
+      .child(inbox ? "空间树" : "收件箱");
   }
 
   cancelSpaceDrag(cx) {
