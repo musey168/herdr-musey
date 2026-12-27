@@ -1,4 +1,4 @@
-# herdr-musey
+# musey-workbench
 
 ## Agent skills
 
