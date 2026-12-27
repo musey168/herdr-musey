@@ -134,6 +134,9 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 - **通知里带上它说了什么**：`musey-hooks` 的标题带 space 名（`Codex 本轮完成 · <space>`），正文是回复开头；
   Herdr 自己发的「needs you」提醒正文只有 space / tab 名，`musey-notify` 会读一眼那个终端的屏幕（`hc read`），
   把它正在问的那句话补进正文（抄了 `munza/herdr-mods` 的 better-alerts 做法）。
+- **不重复、也不漏**：Herdr 自己的 `Codex finished` 由 `musey-hooks` 的「Codex 本轮完成」代替，
+  `musey-notify` 仍会立刻关掉它原本的右下角提示条；窗口在前台且终端已聚焦时不弹通知，
+  窗口不在前台（切到别的 app、隐藏、最小化）时即使终端在 Herdr 里仍聚焦，也会走通知和系统通知。
 - **安装**：`install.sh` 把 Homebrew 的 `terminal-notifier` 复制成那个自定义 app（独立 bundle id
   `com.musey.herdr-notify`，只在不存在时创建——重签会重置 macOS 的通知权限）；没装 `terminal-notifier`
   时退回 `/usr/bin/osascript`，通知会显示为「脚本编辑器」。第一次发通知时 macOS 会问是否允许，
@@ -220,7 +223,8 @@ PreModelRequest / PostModelRequest`），把精简后的事件追加到 `~/.conf
 `GIT_AUTHOR_*` / `GIT_COMMITTER_*` 这类临时改身份的东西就 deny（commit message 里只是提到这些词不算）。
 GitHub 按邮箱认作者，写错会多出陌生 contributor。
 
-`mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（终端已聚焦或 Herdr 已提醒时不重复；标题带 space 名），
+`mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（窗口在前台且终端已聚焦时不重复；
+窗口不在前台时即使终端聚焦也提醒；Herdr 已弹 needs you 时不重复；标题带 space 名），
 session 状态记录最近 prompt、压缩状态、subagent 和最近工具（工具活动最多每 2 秒写一次 shared，避免频繁重绘），并把 session、
 逐请求 token 用量（含 `PreModelRequest` 配对出的耗时）和 `update_plan` 计划写到 `hooks.sessions` /
 `hooks.usage` / `hooks.plan` / `hooks.plans`（按会话各存一份）。监控的「Codex 上下文」卡显示「Codex 累计用量」（本机全部会话的 token 累计，来自 Codex hooks）；

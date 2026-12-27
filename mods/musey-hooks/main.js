@@ -2,7 +2,7 @@
 // 发 Stop / PermissionRequest / Interrupt / PostCompact 通知，把 session、token 用量和计划写到 shared("hooks.*")，
 // 收到 SessionEnd 时自动 `codex archive <session_id>`（config.json 的 autoArchive 可关）。
 import { View, div } from "gpui-kit";
-import { agents, appHome, checking, exec, notify, props, setShared, shared, watchFolder } from "herdr";
+import { agents, appHome, checking, exec, notify, props, setShared, shared, watchFolder, window } from "herdr";
 import * as fs from "fs/promises";
 import { ARCHIVE_TIMEOUT_MS, CONFIG_FILE, archiveArgs, autoArchiveEnabled, pickArchives } from "./lib/archive.js";
 import { EVENTS_FILE, applyEvents, notificationFor, parseLines, stateFromShared } from "./lib/events.js";
@@ -14,6 +14,10 @@ const ACTIVITY_MIN_INTERVAL_MS = 2_000; // 工具事件只改内存状态，最�
 const DIR = () => `${appHome()}/data/musey-hooks`;
 const EVENTS = () => `${DIR()}/${EVENTS_FILE}`;
 const CONFIG = () => `${DIR()}/${CONFIG_FILE}`;
+const inForeground = () => {
+  const w = window();
+  return Boolean(w && w.active && w.visible);
+};
 
 const snap = (state) => ({
   sessions: JSON.stringify(state.sessions),
@@ -124,7 +128,7 @@ export default class Hooks extends View {
       });
       for (const event of fresh) {
         const agent = event.terminal ? agents().find((item) => item.address === event.terminal) : null;
-        const message = notificationFor(event, agent);
+        const message = notificationFor(event, agent, Date.now(), inForeground());
         if (!message) continue;
         const action = agent ? { name: "agent.focus", args: { terminal: agent.address } } : undefined;
         notify({ ...message, timeout: 5000, ...(action ? { action } : {}) });
