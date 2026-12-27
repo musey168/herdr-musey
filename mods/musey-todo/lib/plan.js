@@ -78,6 +78,7 @@ export function importPlanAsTasks(store, value, now = Date.now()) {
     repeat: "",
     subtasks: [],
     agent: null,
+    thread: null,
   }));
   return { store: { ...store, tasks: [...tasks, ...store.tasks] }, added: tasks.length };
 }
