@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "审批",
+  "palette": [
+    {
+      "title": "打开审批收件箱",
+      "command": "layout.select",
+      "args": { "stack": "panel-body", "child": "approvals" },
+      "words": "approval 审批 收件箱 待审批 允许 拒绝 inbox",
+      "group": "Musey"
+    }
+  ]
+}

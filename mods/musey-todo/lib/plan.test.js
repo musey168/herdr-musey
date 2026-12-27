@@ -1,98 +1,41 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyStore, normalizeStore } from "./todo.js";
-import {
-  PLAN_STATUS_LABEL,
-  formatPlanTime,
-  importPlanAsTasks,
-  normalizeHookPlan,
-  shortSession,
-} from "./plan.js";
+import { activePlans, formatPlanTime, planLabel, planProgress } from "./plan.js";
 
-const at = (d, h, m) => new Date(2026, 11, d, h, m).getTime();
-const NOW = at(28, 10, 30);
-const SESSION = "11111111-2222-3333-4444-555555555555";
+const NOW = 1_800_000_000_000;
+const HOUR = 60 * 60_000;
 
-const planValue = {
-  session_id: SESSION,
-  terminal: "t7",
-  cwd: "/tmp/p",
-  explanation: "先写测试",
-  plan: [
-    { step: "写测试", status: "completed" },
-    { step: "写实现", status: "in_progress" },
-    { step: "  补文档\n 和验收 ", status: "pending" },
-  ],
-  at: at(28, 9, 5),
-};
+function plan(session, at = NOW - 5 * 60_000) {
+  return { session_id: session, cwd: "/Users/csb/Desktop/musey-workbench", at, plan: [
+    { step: "开 worktree", status: "completed" },
+    { step: "实现空间树", status: "in_progress" },
+    { step: "合回 main", status: "pending" },
+  ] };
+}
 
-test("normalizeHookPlan 规整 shared 数据，坏数据返回 null", () => {
-  assert.equal(normalizeHookPlan(null), null);
-  assert.equal(normalizeHookPlan({}), null);
-  assert.equal(normalizeHookPlan({ plan: [] }), null);
-  assert.equal(normalizeHookPlan({ plan: [null, { step: "  " }] }), null);
-  assert.equal(normalizeHookPlan("garbage"), null);
-
-  const plan = normalizeHookPlan(planValue);
-  assert.equal(plan.sessionId, SESSION);
-  assert.equal(plan.sessionShort, "11111111");
-  assert.equal(plan.explanation, "先写测试");
-  assert.equal(plan.at, at(28, 9, 5));
-  assert.deepEqual(plan.steps, [
-    { step: "写测试", status: "completed" },
-    { step: "写实现", status: "in_progress" },
-    { step: "补文档 和验收", status: "pending" },
-  ]);
-  assert.equal(normalizeHookPlan({ plan: [{ step: "x", status: "weird" }] }).steps[0].status, "pending");
-  assert.equal(normalizeHookPlan({ plan: [{ step: "x", status: "pending" }] }).sessionShort, "");
+test("activePlans: 只留还在跑且最近有活动的会话", () => {
+  const sessions = [
+    { session_id: "a", ended_at: null, updated_at: NOW - 60_000 },
+    { session_id: "b", ended_at: NOW - 10_000, updated_at: NOW - 10_000 },
+    { session_id: "c", ended_at: null, updated_at: NOW - 2 * HOUR },
+  ];
+  const out = activePlans([plan("a"), plan("b"), plan("c")], sessions, NOW);
+  assert.deepEqual(out.map((item) => item.sessionId), ["a"]);
+  assert.equal(out[0].session.session_id, "a");
 });
 
-test("来源短 session 和时间", () => {
-  assert.equal(shortSession(SESSION), "11111111");
-  assert.equal(shortSession(""), "");
-  assert.equal(shortSession(null), "");
-  assert.equal(formatPlanTime(at(28, 9, 5), NOW), "09:05");
-  assert.equal(formatPlanTime(at(27, 23, 0), NOW), "12/27 23:00");
-  assert.equal(formatPlanTime(0, NOW), "");
-  assert.equal(formatPlanTime("bad", NOW), "");
-  assert.equal(PLAN_STATUS_LABEL.in_progress, "进行中");
+test("activePlans: 找不到 session 时按计划时间兜底；没有 session_id 的丢弃", () => {
+  const out = activePlans([plan("x"), plan("y", NOW - 2 * HOUR), { plan: [{ step: "z", status: "pending" }] }], [], NOW);
+  assert.deepEqual(out.map((item) => item.sessionId), ["x"]);
+  assert.equal(out[0].session, null);
 });
 
-test("导入为待办：只加未完成且不重复的步骤", () => {
-  const first = importPlanAsTasks(emptyStore(), planValue, NOW);
-  assert.equal(first.added, 2);
-  assert.deepEqual(first.store.tasks.map((task) => task.title), ["写实现", "补文档 和验收"]);
-  const task = first.store.tasks[0];
-  assert.equal(task.done, false);
-  assert.equal(task.due, null);
-  assert.deepEqual(task.tags, ["codex"]);
-  assert.match(task.notes, /11111111/);
-  assert.equal(normalizeStore(JSON.stringify(first.store)).tasks.length, 2);
-
-  const second = importPlanAsTasks(first.store, planValue, NOW + 1000);
-  assert.equal(second.added, 0);
-  assert.equal(second.store, first.store);
-
-  // 未归档的同名待办（含已完成）跳过，归档过的不算；同一次计划里重复的步骤只导一条。
-  const withDone = {
-    ...emptyStore(),
-    tasks: [
-      { ...task, id: "done1", title: "写实现", done: true },
-      { ...task, id: "arch1", title: "补文档 和验收", archived: true },
-    ],
-  };
-  const third = importPlanAsTasks(
-    withDone,
-    {
-      ...planValue,
-      plan: [
-        { step: "写实现", status: "pending" },
-        { step: "补文档 和验收", status: "pending" },
-        { step: "补文档 和验收", status: "pending" },
-      ],
-    },
-    NOW,
-  );
-  assert.equal(third.added, 1);
-  assert.equal(third.store.tasks[0].title, "补文档 和验收");
+test("planProgress / planLabel / formatPlanTime", () => {
+  const item = activePlans([plan("a")], [{ session_id: "a", ended_at: null, updated_at: NOW }], NOW)[0];
+  assert.deepEqual(planProgress(item), { done: 1, total: 3 });
+  assert.equal(planLabel(item), "musey-workbench");
+  assert.equal(planLabel({ sessionId: "01a2b8d2-e73b", cwd: "" }), "01a2b8d2");
+  assert.match(formatPlanTime(NOW, NOW), /^\d\d:\d\d$/);
+  assert.match(formatPlanTime(NOW - 24 * HOUR, NOW), /^\d+\/\d+ \d\d:\d\d$/);
+  assert.equal(formatPlanTime(0), "");
 });

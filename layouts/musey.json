@@ -262,17 +262,6 @@
                   "part": "spaces"
                 }
               }
-            },
-            {
-              "id": "agents",
-              "type": "block",
-              "size": {
-                "weight": 1
-              },
-              "min": 90,
-              "content": {
-                "mod": "musey-zh-agents"
-              }
             }
           ]
         },
@@ -426,6 +415,13 @@
                           "type": "block",
                           "content": {
                             "mod": "musey-todo"
+                          }
+                        },
+                        {
+                          "id": "approvals",
+                          "type": "block",
+                          "content": {
+                            "mod": "musey-approvals"
                           }
                         }
                       ]

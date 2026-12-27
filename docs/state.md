@@ -32,14 +32,15 @@
 ### hooks（`~/.codex/hooks.json`）
 
 - 14 个事件：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest。
-- 5 个脚本（`~/.codex/scripts/`）：`session-start-context.js`（开工读项目现状）、`stop-plan-guard.js`（计划没做完拦一次 Stop）、`event-bridge.js`（事件写进 `~/.config/herdr-app/data/musey-hooks/events.jsonl`）、`git-identity-guard.js`（PreToolUse 拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 临时改 commit 身份）、`worktree-sweep.js`（SessionEnd 清已合并且干净的 `codex/*` worktree）。
+- 5 个脚本（`~/.codex/scripts/`）：`session-start-context.js`（开工读项目现状）、`stop-plan-guard.js`（计划没做完拦一次 Stop）、`event-bridge.js`（事件写进 `~/.config/herdr-app/data/musey-hooks/events.jsonl`；`PermissionRequest` 还写 `data/musey-approvals/pending/` 等审批收件箱回复）、`git-identity-guard.js`（PreToolUse 拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 临时改 commit 身份）、`worktree-sweep.js`（SessionEnd 清已合并且干净的 `codex/*` worktree）。
 - 改动 `hooks.json` 后要在 Codex 的 `/hooks` 里重新信任（`[hooks.state]` 哈希跟本机绑定，不进仓库）。
 
 ### 其他 Codex 设置
 
-- 模型：`deepseek-v4.1-flash-1214`，provider `bailian-cli`（`BAILIAN_API_KEY` 环境变量）；1M 上下文，自动压缩 400000。
+- 模型：`deepseek-v4.1-flash-1214`，provider `bailian-cli`（本机 `config.toml` 直接写 `experimental_bearer_token`，没设 `BAILIAN_API_KEY`；仓库模板用 `env_key`）；1M 上下文，自动压缩 400000。
 - statusline：`musey-context` 的 `statusline` 工具 + 7 段（model-with-reasoning / current-dir / git-branch / thread-name / run-state / task-progress / thread-id）。
 - 全局规则：`~/.codex/AGENTS.md`（源 `codex/AGENTS.md.tmpl`）；模型目录：`~/.codex/bailian-models.json`（源 `codex/models/`）。
+- 共享 app-server daemon 已停（`features.daemon_auto_start = false`，Herdr 里的 Codex 用 `codex --no-daemon`）。
 - 完整字段看 `codex/config.toml.tmpl`。
 
 ## Herdr
@@ -52,9 +53,9 @@
 | `~/.config/herdr-app/themes/musey-light.json` | `themes/musey-light.json` |
 | `~/.config/herdr-app/keys.json` | 根 `keys.json` + 各 mod 自带 keys（`layout:musey` 段覆盖） |
 
-### mods（`~/.config/herdr-app/mods/`，58 个）
+### mods（`~/.config/herdr-app/mods/`，59 个）
 
-- 本仓库装的 34 个：13 个（`auto-title`、`musey-monitor`、`musey-codex`、`herdr-scheduler`、`musey-todo`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`、`musey-notify`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
+- 本仓库装的 35 个：14 个（`auto-title`、`musey-monitor`、`musey-codex`、`herdr-scheduler`、`musey-todo`、`musey-approvals`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`、`musey-notify`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
 - Herdr 官方 24 个：`agents`、`changes`、`confirm`、`files`、`help`、`machine-add`、`menu`、`new-menu`、`pane`、`peek`、`picker`、`prompt`、`sheet-pane`、`sheet-side`、`sheet-tabs`、`spaces`、`tabs`、`terminals-bar`、`terminals-pane`、`toast`、`win98`、`workspace-chrome`、`workspace-status`、`worktree`。
 
 ### 其他 Herdr 东西
@@ -62,9 +63,9 @@
 - herdr-core 模板（`~/.config/herdr-core/templates/`）：`reviewer`、`fix`、`test`、`release` ← `herdr-core/templates/`（`hc run <模板名>` 用）。
 - `~/.local/bin/herdr-auto-title`：`vendor/herdr-auto-title` 编译的 Go 二进制（`install.sh` 有 Go 时编）。
 - 系统通知：`~/Applications/Herdr Notify.app`（`brew install terminal-notifier` 的副本，bundle id `com.musey.herdr-notify`，名字「Herdr 通知」+ Herdr 图标；由 `install.sh` 创建一次）；`musey-notify` 在 Herdr 窗口不在前台时用它发 macOS 通知，点击回 Herdr 并执行 action。
-- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-monitor/…`）、`~/.config/herdr-app/shared.json`（`hooks.*`、`musey.archive`、`musey-notify.queue`）。
+- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-codex/threads.json`、`musey-approvals/`、`musey-monitor/…`）、`~/.config/herdr-app/shared.json`（`hooks.*`：`sessions` / `usage` / `plan` / `plans`、`musey.archive`、`musey-notify.queue`）。
 - Herdr 设置 `~/.config/herdr-app/settings.json`：外观 dark、浅色主题 `musey-light`、深色 `graphite`、字号 16、telemetry 关。
-- `~/.config/herdr-app/layouts/` 里另有 `main-edited.json`、`win98.json`、`terminals.json`，`themes/` 里另有 `atom-one-dark.json`、`win98.json` —— 旧实验残留，不在仓库。
+- `~/.config/herdr-app/layouts/` 里另有 Herdr 自带的 `main.json`、`terminals.json`、`win98.json`，`themes/` 里另有自带的 `atom-one-dark.json`、`win98.json`，不在仓库。
 - 本机约定 `~/.config/herdr-app/AGENTS.local.md`：个人笔记，不在仓库。
 
 ## 不进仓库的
