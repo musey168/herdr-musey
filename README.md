@@ -17,7 +17,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 1. **读数据** — `musey-monitor` 每 10 秒读本机（CPU / 内存 / GPU / 磁盘 / 储存空间构成），3 秒读 Codex 当前上下文，5 分钟读阿里云 Token Plan 配额与用量，30 分钟跑一次 `codex doctor --json`（Codex 健康）；`musey-codex` 读常驻 helper 写的会话快照（`codex app-server` 的 `thread/list`）；`musey-hooks` 消费 `data/musey-hooks/events.jsonl`；`herdr-scheduler` 按 `jobs/*.js` 触发；`musey-todo` 读 `data/musey-todo/tasks.json`；`musey-approvals` 读 `data/musey-approvals/pending/`。
 2. **派活** — 会话面板 / 待办 / 终端右键菜单用 `codex queue` 把话发到已有会话，或新开 tab 跑 `codex resume`；MCP `musey` 的 `codex_queue` 是同一件事的 agent 入口。
 3. **交结果** — Codex 的 14 个 hook 事件经 `event-bridge.js` 写进 `events.jsonl`，`musey-hooks` 常驻消费 → 写 `hooks.sessions` / `hooks.usage` / `hooks.plan` 共享状态、发通知、`SessionEnd` 自动归档；`PermissionRequest` 由 `event-bridge.js` 等审批收件箱的决定再回给 Codex。
-4. **提醒你** — 桌面通知、Dock 角标（blocked 优先，其次 done）、命令面板、`cmd-alt-n` 快速加待办浮层。
+4. **提醒你** — 应用内通知（右上角，`musey-notify`）、离开窗口时的 macOS 系统通知、Dock 角标（blocked 优先，其次 done）、命令面板、`cmd-alt-n` 快速加待办浮层。
 5. **你动一下** — 点一条会话就切过去，确认待办，或在浮层里加一条：都落回同一份数据文件或直接切标签。
 
 安装：`sh install.sh` → `sh codex/install.sh` → 重启 Herdr → `herdr-app do layout.switch '{"name":"musey"}'`。
@@ -39,10 +39,11 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 | `mods/musey-auto-title/` | 终端标签自动改名；Go 源码在 `vendor/herdr-auto-title/`，安装时现编 |
 | `mods/musey-quick/` | 快速加待办：命令面板 / `cmd-alt-n` 打开的浮层，一行自然语言写进待办 |
 | `mods/musey-badge/` | Dock 角标：需要你处理的 agent 数（blocked 优先，其次 done） |
+| `mods/musey-notify/` | 通知中心：接管 `toast` 槽位，在右上角画通知；Herdr 窗口不在前台时同时发 macOS 系统通知 |
 | `mods/musey-terminal-menu/` | 终端右键菜单：官方菜单 +「发给 Codex 会话…」「新建待办」 |
 | `mods/musey-codex-send/` | 「发给 Codex 会话…」对话框：最近会话列表，`codex queue` 发过去 |
 | `mods/musey-link/` | 终端文件链接 handler：Ctrl/Cmd 点文件路径用系统默认程序打开 |
-| `mods/musey-quiet/` | 窗格标题和通知条的外观 |
+| `mods/musey-quiet/` | 窗格标题的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
 | `herdr-core/templates/` | herdr-core 模板：`reviewer` / `fix` / `test` / `release`，`hc run <模板名>` 用 |
 | `mcp/musey/` | MCP server（stdio）：5 个只读工具 + 4 个受控动作工具（发话、归档/恢复、添加待办） |
@@ -79,6 +80,23 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
   文字取终端选中内容（`focused().selection` + `terminalRows`）；没选区时「发给 Codex 会话…」取屏幕最后 60 行。
 - 终端里的文件路径 Ctrl/Cmd 点击（布局 root 的 `link_handlers: ["musey-link"]`）：用系统默认程序打开
   （macOS `open` / Linux `xdg-open` / Windows `start`）；远端或解析不出的路径返回 `pass`，交回 Herdr 默认。
+
+## 通知
+
+所有 `notify()`（Herdr 自己的「agent 需要你 / 已完成」、`musey-hooks` 的「Codex 本轮完成 / 需要确认」、
+其它 mod 的操作回执）都走 `musey-notify`：
+
+- **应用内：右上角**。布局的 `toast` 槽位指向 `musey-notify`：它把通知记进共享队列并立刻关掉
+  app 自带的右下角提示条；布局 `floating` 里的 `notify-stack`（`edge: "top", align: "end"`）在右上角
+  画最多 5 条，5 秒（warning / error 8 秒）自动消失。点一条执行它的 action 并移除。
+- **离开 APP：macOS 系统通知**。Herdr 窗口不在前台（切到别的 app、最小化、隐藏、在别的 Space）时，
+  同一条通知交给 `~/Applications/Herdr Notify.app` 发到通知中心：显示为「Herdr 通知」+ Herdr 图标，
+  点击会激活 Herdr 并执行同样的 action（例如聚焦到那个 agent）。同一 agent 的新提醒用 group 替换旧提醒；
+  在应用内点掉对应通知时会一并清掉系统通知。`settings.json` 的 `sounds.enabled` 打开时系统通知带提示音。
+- **安装**：`install.sh` 把 Homebrew 的 `terminal-notifier` 复制成那个自定义 app（独立 bundle id
+  `com.musey.herdr-notify`，只在不存在时创建——重签会重置 macOS 的通知权限）；没装 `terminal-notifier`
+  时退回 `/usr/bin/osascript`，通知会显示为「脚本编辑器」。第一次发通知时 macOS 会问是否允许，
+  也可以在 系统设置 → 通知 → Herdr 通知 里改。
 
 监控只读这台 Mac 的本地数据（10 秒一次），Codex 上下文 3 秒一次，阿里云 Token Plan 的配额和用量走本机 `bl` 登录态
 （5 分钟一次；没登录会提示 `bl auth login --oauth --config token-plan`），储存空间构成 15 分钟一次，
@@ -190,7 +208,8 @@ session 状态记录最近 prompt、压缩状态、subagent 和最近工具（�
 
 ## 安装
 
-需要 Herdr.app（带 `hc`）和 `python3`；监控的本地读数用的是 macOS 的命令；有 Go 才会编译 auto-title 的二进制。
+需要 Herdr.app（带 `hc`）和 `python3`；监控的本地读数用的是 macOS 的命令；有 Go 才会编译 auto-title 的二进制；
+有 `terminal-notifier`（`brew install terminal-notifier`）才会建系统通知用的 `~/Applications/Herdr Notify.app`。
 
 ```sh
 git clone https://github.com/musey168/musey-workbench.git
@@ -209,6 +228,8 @@ sh install.sh
 6. 在 Codex 里注册 `musey-context` statusline 提供方，并让 `tui.status_line_provider` 指向它；
    `~/.codex/config.toml` 里已经配了别的自定义 provider 时不动，原文件备份在 `musey-backups/` 下。
 7. 把 `mcp/musey/` 装到 `~/.config/herdr-app/mcp/musey/`，并在 Codex 里注册 MCP `musey`。
+8. 用 Homebrew 的 `terminal-notifier` 复制出 `~/Applications/Herdr Notify.app`（独立 bundle id、
+   「Herdr 通知」名字和 Herdr 图标），给 macOS 系统通知用；已存在就不再重建（重签会重置通知权限）。
 
 脚本不切布局、不重启 Herdr.app、不动 Herdr 官方 mod，也不改登录服务。装完重启 Herdr.app，然后：
 

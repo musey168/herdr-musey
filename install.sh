@@ -61,6 +61,7 @@ install_mod "$REPO/mods/musey-badge" musey-badge
 install_mod "$REPO/mods/musey-terminal-menu" musey-terminal-menu
 install_mod "$REPO/mods/musey-codex-send" musey-codex-send
 install_mod "$REPO/mods/musey-link" musey-link
+install_mod "$REPO/mods/musey-notify" musey-notify
 
 for dir in "$REPO"/mods/musey-quiet/*/; do
 	[ -f "$dir/mod.json" ] || continue
@@ -157,6 +158,49 @@ fi
 cp "$REPO/themes/musey-light.json" "$HOME_DIR/themes/musey-light.json"
 echo "install: 主题 musey-light"
 
+# macOS 系统通知：terminal-notifier 的自定义副本（~/Applications/Herdr Notify.app）。
+# 通知显示成「Herdr 通知」+ Herdr 图标，并用自己的 bundle id 单独申请系统通知权限；
+# musey-notify 在 Herdr 窗口不在前台时用它在通知中心发提醒。
+# 只建一次：改包内容后重签会重置 macOS 的通知权限。
+if [ -z "${HERDR_APP_HOME:-}" ] && [ "$(uname -s)" = "Darwin" ]; then
+	notify_app="$HOME/Applications/Herdr Notify.app"
+	if [ -d "$notify_app" ]; then
+		echo "install: 系统通知 Herdr Notify.app 已存在，保留"
+	else
+		notify_src=
+		if command -v brew >/dev/null 2>&1; then
+			prefix=$(brew --prefix terminal-notifier 2>/dev/null || true)
+			if [ -n "$prefix" ] && [ -d "$prefix/terminal-notifier.app" ]; then
+				notify_src=$prefix/terminal-notifier.app
+			fi
+		fi
+		if [ -z "$notify_src" ] && [ -d /opt/homebrew/opt/terminal-notifier/terminal-notifier.app ]; then
+			notify_src=/opt/homebrew/opt/terminal-notifier/terminal-notifier.app
+		fi
+		if [ -z "$notify_src" ]; then
+			echo "install: 没找到 terminal-notifier，跳过系统通知（brew install terminal-notifier 后重跑）；没有它时 musey-notify 会退回 osascript，通知显示为「脚本编辑器」" >&2
+		else
+			mkdir -p "$HOME/Applications"
+			cp -R "$notify_src" "$notify_app"
+			plist=$notify_app/Contents/Info.plist
+			/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.musey.herdr-notify" "$plist"
+			/usr/libexec/PlistBuddy -c "Set :CFBundleName Herdr 通知" "$plist"
+			/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Herdr 通知" "$plist" 2>/dev/null ||
+				/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Herdr 通知" "$plist"
+			if [ -f /Applications/Herdr.app/Contents/Resources/Herdr.icns ]; then
+				cp /Applications/Herdr.app/Contents/Resources/Herdr.icns "$notify_app/Contents/Resources/Herdr.icns"
+				/usr/libexec/PlistBuddy -c "Set :CFBundleIconFile Herdr" "$plist"
+			fi
+			if ! codesign --force --deep --sign - "$notify_app" >/dev/null 2>&1; then
+				echo "install: Herdr Notify.app 重新签名失败，系统通知可能不可用" >&2
+			fi
+			# macOS 26 起要先让 LaunchServices 认这个 app 包，通知授权才会成功
+			open -g "$notify_app" 2>/dev/null || true
+			echo "install: 系统通知 $notify_app（第一次发通知时 macOS 会问是否允许）"
+		fi
+	fi
+fi
+
 # herdr-core 模板：~/.config/herdr-core/templates/*.md（hc run <模板名> 用）。
 # 独立 HERDR_APP_HOME 验收不碰本机 ~/.config/herdr-core。
 if [ -z "${HERDR_APP_HOME:-}" ] && [ -d "$REPO/herdr-core/templates" ]; then
@@ -235,5 +279,6 @@ echo "  2. 在布局列表里切到 musey（脚本不替你切）"
 echo "  3. 验收：herdr-app check $HOME_DIR/mods/musey-monitor"
 echo "  4. 验收：herdr-app check $HOME_DIR/mods/herdr-scheduler"
 echo "  5. 可选：自动标题开机自启 -> herdr-auto-title desktop install"
+echo "  6. 可选：系统设置 → 通知 → Herdr 通知，确认允许通知（第一次发通知时也会弹授权）"
 
 exit $GO_STATUS

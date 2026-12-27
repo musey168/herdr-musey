@@ -55,14 +55,15 @@
 
 ### mods（`~/.config/herdr-app/mods/`，59 个）
 
-- 本仓库装的 35 个：13 个（`auto-title`、`musey-monitor`、`musey-codex`、`herdr-scheduler`、`musey-todo`、`musey-approvals`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 2 个（`ziheng-pinwheel-pane`、`ziheng-pinwheel-toast`）+ 20 个汉化克隆（`musey-zh-*`）。
+- 本仓库装的 35 个：14 个（`auto-title`、`musey-monitor`、`musey-codex`、`herdr-scheduler`、`musey-todo`、`musey-approvals`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`、`musey-notify`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
 - Herdr 官方 24 个：`agents`、`changes`、`confirm`、`files`、`help`、`machine-add`、`menu`、`new-menu`、`pane`、`peek`、`picker`、`prompt`、`sheet-pane`、`sheet-side`、`sheet-tabs`、`spaces`、`tabs`、`terminals-bar`、`terminals-pane`、`toast`、`win98`、`workspace-chrome`、`workspace-status`、`worktree`。
 
 ### 其他 Herdr 东西
 
 - herdr-core 模板（`~/.config/herdr-core/templates/`）：`reviewer`、`fix`、`test`、`release` ← `herdr-core/templates/`（`hc run <模板名>` 用）。
 - `~/.local/bin/herdr-auto-title`：`vendor/herdr-auto-title` 编译的 Go 二进制（`install.sh` 有 Go 时编）。
-- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-codex/threads.json`、`musey-approvals/`、`musey-monitor/…`）、`~/.config/herdr-app/shared.json`（`hooks.*`：`sessions` / `usage` / `plan` / `plans`、`musey.archive`）。
+- 系统通知：`~/Applications/Herdr Notify.app`（`brew install terminal-notifier` 的副本，bundle id `com.musey.herdr-notify`，名字「Herdr 通知」+ Herdr 图标；由 `install.sh` 创建一次）；`musey-notify` 在 Herdr 窗口不在前台时用它发 macOS 通知，点击回 Herdr 并执行 action。
+- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-codex/threads.json`、`musey-approvals/`、`musey-monitor/…`）、`~/.config/herdr-app/shared.json`（`hooks.*`：`sessions` / `usage` / `plan` / `plans`、`musey.archive`、`musey-notify.queue`）。
 - Herdr 设置 `~/.config/herdr-app/settings.json`：外观 dark、浅色主题 `musey-light`、深色 `graphite`、字号 16、telemetry 关。
 - `~/.config/herdr-app/layouts/` 里另有 Herdr 自带的 `main.json`、`terminals.json`、`win98.json`，`themes/` 里另有自带的 `atom-one-dark.json`、`win98.json`，不在仓库。
 - 本机约定 `~/.config/herdr-app/AGENTS.local.md`：个人笔记，不在仓库。
