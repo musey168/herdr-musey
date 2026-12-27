@@ -9,7 +9,6 @@ import { EVENTS_FILE, applyEvents, notificationFor, parseLines, stateFromShared 
 
 const TICK = 10_000; // watchFolder 被回收或漏事件时的兜底
 const CURSOR_KEY = "hooks.cursor";
-const INODE_KEY = "hooks.ino";
 const LAST_TS_KEY = "hooks.lastTs";
 const ACTIVITY_MIN_INTERVAL_MS = 2_000; // 工具事件只改内存状态，最多每 2s 写一次 shared
 const DIR = () => `${appHome()}/data/musey-hooks`;
@@ -27,7 +26,6 @@ export default class Hooks extends View {
     this.loaded = false; // 是否已从 shared / localStorage 恢复
     this.state = null; // { sessions, usage, plan, seen, pending }
     this.offset = 0; // events.jsonl 已消费到的字符位置
-    this.ino = null; // events.jsonl 的 inode，用来识别轮转（events.jsonl → events.jsonl.1）
     this.lastTs = 0; // 已处理过的最新事件时间戳，防止轮转/重启重放时重复通知或归档
     this.silent = false; // 首次跑或文件被截断时：只补状态，不补通知
     this.busy = false; // 防止 watch 与兜底 tick 同时消费
@@ -71,7 +69,6 @@ export default class Hooks extends View {
     const stored = Number(localStorage.getItem(CURSOR_KEY));
     if (Number.isInteger(stored) && stored > 0) {
       this.offset = stored;
-      this.ino = Number(localStorage.getItem(INODE_KEY)) || null;
       this.lastTs = Number(localStorage.getItem(LAST_TS_KEY)) || 0;
     } else {
       this.silent = true; // 没有游标：历史事件只补状态，不补通知
@@ -83,33 +80,18 @@ export default class Hooks extends View {
     this.busy = true;
     try {
       if (!this.loaded) this.load();
-      let handle;
+      let text;
       try {
-        handle = await fs.open(EVENTS(), "r");
+        text = await fs.readFile(EVENTS(), "utf8");
       } catch {
         return; // 还没有 hook 写过事件
       }
-      let info;
-      let text;
-      try {
-        info = await handle.stat();
-        text = await handle.readFile("utf8");
-      } finally {
-        await handle.close().catch(() => {});
-      }
       let silent = this.silent;
-      const ino = Number(info.ino) || null;
-      if (ino !== null && this.ino !== null && ino !== this.ino) {
-        this.offset = 0; // 文件被轮转：新文件里只有轮转后的事件，lastTs 会挡住重复
-        silent = false;
-        localStorage.setItem(CURSOR_KEY, "0");
-      } else if (text.length < this.offset) {
+      if (text.length < this.offset) {
         this.offset = 0;
         silent = true; // 文件被清掉或轮转：从头补状态，不补通知
         localStorage.setItem(CURSOR_KEY, "0");
       }
-      this.ino = ino;
-      localStorage.setItem(INODE_KEY, ino === null ? "" : String(ino));
       if (text.length === this.offset) return;
       const rest = text.slice(this.offset);
       const end = rest.lastIndexOf("\n");
