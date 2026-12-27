@@ -17,8 +17,10 @@
 | `scripts/sync-herdr-skills.sh` | `~/.codex/scripts/sync-herdr-skills.sh` | 从 herdr-core / herdr-app 官方仓库同步 SKILL.md |
 | `skills/scope-guard/SKILL.md` | `~/.codex/skills/scope-guard/SKILL.md` | 边界守卫 skill |
 | `models/bailian-models.json` | `~/.codex/bailian-models.json` | 百炼模型目录（含各模型 base_instructions 与压缩阈值） |
+| `../vendor/herdr-skills/` | `~/.codex/vendor/herdr-skills/` | `herdr-app` / `herdr-core` 的 `SKILL.md` 本地快照，`sync-herdr-skills.sh` 版本对得上时优先用它 |
 
-没有收进来的：`auth.json`、`sessions/`、`history.jsonl`、`*.sqlite*`、插件缓存、`[projects.*]` 信任记录、`[hooks.state]` 信任哈希、`~/.codex/skills/.system/`（Codex 自带）、`ego-browser`（由 ego-browser 自己安装）。
+没有收进来的：`auth.json`、`sessions/`、`history.jsonl`、`*.sqlite*`、插件缓存、`[projects.*]` 信任记录、`[hooks.state]` 信任哈希、`~/.codex/skills/.system/`（Codex 自带）。
+`ego-browser` 由 Ego lite 自己安装，`vendor/ego-browser-skill/` 里另存了一份快照（见 `vendor/README.md`）。
 
 ## 还原
 
@@ -34,7 +36,7 @@ sh codex/install.sh
 1. `export BAILIAN_API_KEY=...`（写进 `~/.zshrc`）。配置用 `env_key`，密钥不入库；`experimental_bearer_token` 是 Codex 不推荐的写法。
 2. 首次启动 `codex` 时按提示信任 hooks —— `[hooks.state]` 的哈希跟本机路径绑定，不入库。
 3. 装 mattpocock 插件：`codex plugin add mattpocock-skills@mattpocock`（marketplace 来源已在 config 里）。
-4. herdr 两个 skill：`sh ~/.codex/scripts/sync-herdr-skills.sh`。
+4. herdr 两个 skill：`sh ~/.codex/scripts/sync-herdr-skills.sh`（版本和 `vendor/herdr-skills/VERSIONS` 对得上就直接用本地快照，不然回退 GitHub）。
 5. 装了 ego-browser 的话建软链：`ln -s ~/.local/share/ego/ego-skills ~/.codex/skills/ego-browser`。
 
 `hooks.json` 里 `PermissionRequest` 是同步 hook（要等审批结果，timeout 150 秒），其余都是 `async`；
