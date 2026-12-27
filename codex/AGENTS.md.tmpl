@@ -16,6 +16,18 @@
 - 先查现成方案再定直接用/改造/自研；新项目或取舍先确认方案，小改动直接做。
 - 最小改动、跟随现有写法；先复现或写测试；真跑验收，没跑过不说完成。
 
+## Worktree
+- 判断：Git 仓库里改存量代码/配置、修 bug、加功能、跑测试或要 commit/push → 开工前开 worktree；只读调研、只新增独立文件（MD/笔记/草稿/临时脚本）不打算提交、非 Git 目录 → 原地做不开；已有合适 worktree 或已在功能分支 → 复用。拿不准先只读，要动存量再开。
+- 位置：集中式 `~/.worktrees/<仓库名>/<分支名（/ 换成 -）>`（如 `~/.worktrees/app/codex-fix-login`）；分支 `codex/<任务关键词>`（小写 kebab-case），从当前分支 HEAD 新建：`git worktree add -b codex/<slug> ~/.worktrees/<repo>/codex-<slug> HEAD`，重名加 `-2`。
+- 主工作区未提交改动带不过去：先说明再开。
+- 收尾清理：任务做完扫一遍 `codex/*` worktree——分支已合并且工作区干净 → `git worktree remove`（不加 --force）+ 删本地分支，已推送的再删远端分支；未合并或有未提交内容 → 保留，汇报里给路径/分支/状态。
+- SessionEnd hook `~/.codex/scripts/worktree-sweep.js` 会话结束按同规则自动扫（只处理本地，不联网删远端）。
+- 原地写的新文件是 untracked：不要 `git add -A`，按路径精确 add。
+
+## musey-workbench 仓库
+- 任务碰到 `~/Desktop/herdr-musey`（github.com/musey168/musey-workbench）或它装出去的东西（`~/.config/herdr-app` 的 mods / 布局 / 主题 / 数据、`~/.codex` 的配置与 hooks、`mcp/musey`）时，做完主动维护更新仓库，不等用户提醒：README / AGENTS.md / GLOSSARY / `codex/*.tmpl` 跟实际改动对齐（`install.sh` 是拷贝不是软链，本机已装副本改了也要回写仓库），验证后自己 commit + push，合并按仓库 AGENTS.md 的授权直接做。
+- 更新前先核实真实情况：翻历史会话（`~/.codex/sessions`、`sessions_list`、归档）、`git worktree list` 与各分支 `git log`、GitHub 的 PR / issue，弄清哪些改动已合入 main、已 push、哪些还在别的会话的 worktree 里；只写核实过的内容，不凭记忆，避免偏差。
+
 ## 本机
 - 派活前 `agent-capacity`：swap > 3.5GB 或可用内存 < 30% 不开新会话；并行 4–6。
 - `hc` 里 node/pnpm 用 `{{HOME}}/.nvm/versions/node/v24.22.3/bin/` 绝对路径；后台 `hc run --bg`。
