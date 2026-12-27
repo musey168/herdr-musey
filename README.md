@@ -110,7 +110,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
   点击会激活 Herdr 并执行同样的 action（例如聚焦到那个 agent）。同一 agent 的新提醒用 group 替换旧提醒；
   在应用内点掉对应通知时会一并清掉系统通知。`settings.json` 的 `sounds.enabled` 打开时系统通知带提示音。
 - **通知里带上它说了什么**：`musey-hooks` 的标题带 space 名（`Codex 本轮完成 · <space>`），正文是回复开头；
-  Herdr 自己发的「needs you」提醒没有正文，`musey-notify` 会读一眼那个终端的屏幕（`hc read`），
+  Herdr 自己发的「needs you」提醒正文只有 space / tab 名，`musey-notify` 会读一眼那个终端的屏幕（`hc read`），
   把它正在问的那句话补进正文（抄了 `munza/herdr-mods` 的 better-alerts 做法）。
 - **安装**：`install.sh` 把 Homebrew 的 `terminal-notifier` 复制成那个自定义 app（独立 bundle id
   `com.musey.herdr-notify`，只在不存在时创建——重签会重置 macOS 的通知权限）；没装 `terminal-notifier`
