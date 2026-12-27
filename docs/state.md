@@ -54,9 +54,9 @@
 | `~/.config/herdr-app/themes/musey-light.json` | `themes/musey-light.json` |
 | `~/.config/herdr-app/keys.json` | 根 `keys.json` + 各 mod 自带 keys（`layout:musey` 段覆盖） |
 
-### mods（`~/.config/herdr-app/mods/`，61 个）
+### mods（`~/.config/herdr-app/mods/`，62 个）
 
-- 本仓库装的 37 个：16 个（`auto-title`、`musey-monitor`、`musey-codex`、`herdr-scheduler`、`musey-todo`、`musey-approvals`、`musey-issues`、`musey-timeline`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`、`musey-notify`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
+- 本仓库装的 38 个：17 个（`auto-title`、`musey-monitor`、`musey-codex`、`herdr-scheduler`、`musey-todo`、`musey-approvals`、`musey-issues`、`musey-timeline`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`、`musey-notify`、`musey-files-menu`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
 - Herdr 官方 24 个：`agents`、`changes`、`confirm`、`files`、`help`、`machine-add`、`menu`、`new-menu`、`pane`、`peek`、`picker`、`prompt`、`sheet-pane`、`sheet-side`、`sheet-tabs`、`spaces`、`tabs`、`terminals-bar`、`terminals-pane`、`toast`、`win98`、`workspace-chrome`、`workspace-status`、`worktree`。
 
 ### 其他 Herdr 东西
@@ -72,3 +72,8 @@
 ## 不进仓库的
 
 `~/.codex/auth.json`、`~/.codex/sessions/`、`history.jsonl`、`[projects.*]` 信任、`[hooks.state]` 信任哈希、`~/.codex/skills/.system/`、插件缓存，以及 `~/.codex/config.toml` 里的 `experimental_bearer_token`（模板里用 `env_key`）。
+
+## firstmate（独立工具）
+
+- `~/firstmate`：`https://github.com/kunchenguid/firstmate` 的 clone（MIT，仓库即产品，没有单独的可执行文件）；在 Herdr 的 tab 里进这个目录跑 `codex`，`bin/fm-session-start.sh` 会接管开局。
+- 工具链已全局装（npm）：`gh-axi`、`chrome-devtools-axi`、`tasks-axi`、`quota-axi`、`lavish-axi`；它们的 SessionStart hooks 在 `~/.codex/hooks.json`（模板已同步）。`bin/fm-bootstrap.sh` 检测无缺失。
