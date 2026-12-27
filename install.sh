@@ -1,5 +1,5 @@
 #!/bin/sh
-# 一键安装：所有 musey mod + musey 布局 + 键位 + auto-title Go 组件。
+# 一键安装：所有 musey mod + musey 布局 + 键位 + 主题 + auto-title Go 组件。
 #
 # 用法：
 #   sh install.sh                       装到 ~/.config/herdr-app
@@ -17,7 +17,6 @@ set -eu
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 HOME_DIR=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 BIN_DIR=${HERDR_BIN_DIR:-$HOME/.local/bin}
-STAMP=$(date +%Y%m%d-%H%M%S)
 BACKUP_DIR=$HOME_DIR/musey-backups
 
 mkdir -p "$HOME_DIR/mods" "$HOME_DIR/layouts" "$BACKUP_DIR"
@@ -25,12 +24,23 @@ mkdir -p "$HOME_DIR/mods" "$HOME_DIR/layouts" "$BACKUP_DIR"
 # repo 里的 mod 目录名 -> 装进 app home 时的 id。
 # auto-title 用上游 id：代码写死了自己的目录，改 id 会直接失效。
 # musey-monitor / herdr-scheduler 同样不与 Herdr 官方 mod 冲突。
+clear_path() {
+	[ -e "$1" ] || [ -L "$1" ] || return 0
+	if [ -d "$1" ] && [ ! -L "$1" ]; then
+		find "$1" -mindepth 1 -delete
+		rmdir "$1"
+	else
+		find "$1" -delete
+	fi
+}
+
 install_mod() {
 	src=$1
 	id=$2
 	target=$HOME_DIR/mods/$id
 	if [ -e "$target" ] || [ -L "$target" ]; then
-		backup=$BACKUP_DIR/$id.bak-$STAMP
+		backup=$BACKUP_DIR/$id.bak
+		clear_path "$backup"
 		mv "$target" "$backup"
 		echo "install: 备份旧的 $id -> $backup"
 	fi
@@ -57,16 +67,18 @@ done
 # 布局
 layout=$HOME_DIR/layouts/musey.json
 if [ -e "$layout" ]; then
-	cp "$layout" "$BACKUP_DIR/musey.json.bak-$STAMP"
-	echo "install: 备份旧布局 -> $BACKUP_DIR/musey.json.bak-$STAMP"
+	clear_path "$BACKUP_DIR/musey.json.bak"
+	cp "$layout" "$BACKUP_DIR/musey.json.bak"
+	echo "install: 备份旧布局 -> $BACKUP_DIR/musey.json.bak"
 fi
 cp "$REPO/layouts/musey.json" "$layout"
 echo "install: 布局 ${layout}（脚本不切布局）"
 
 # 键位：仓库根 keys.json 的段 + 各 mod 自带的 keys.json 段，合并进 app home。
 if [ -f "$HOME_DIR/keys.json" ]; then
-	cp "$HOME_DIR/keys.json" "$HOME_DIR/keys.json.bak-$STAMP"
-	echo "install: 备份键位 -> $HOME_DIR/keys.json.bak-$STAMP"
+	clear_path "$HOME_DIR/keys.json.bak"
+	cp "$HOME_DIR/keys.json" "$HOME_DIR/keys.json.bak"
+	echo "install: 备份键位 -> $HOME_DIR/keys.json.bak"
 fi
 HERDR_APP_HOME_DIR=$HOME_DIR python3 - "$REPO" "$HOME_DIR/keys.json" <<'PY'
 import json, os, sys, glob
@@ -80,7 +92,7 @@ if os.path.exists(out):
         except ValueError:
             cur = {}
 
-sources = [os.path.join(repo, "keys.json")]
+sources = [os.path.join(repo, "keys.json"), os.path.join(repo, "mods", "keys.json")]
 sources += sorted(glob.glob(os.path.join(repo, "mods", "*", "keys.json")))
 sources += sorted(glob.glob(os.path.join(repo, "mods", "musey-quiet", "*", "keys.json")))
 sources += sorted(glob.glob(os.path.join(repo, "mods", "musey-zh", "*", "keys.json")))
@@ -116,6 +128,15 @@ for line in kept:
     print(f"install: 键位 {line}")
 PY
 echo "install: 键位 $HOME_DIR/keys.json"
+
+# 浅色主题：设置 → 外观 选 Light 时用
+mkdir -p "$HOME_DIR/themes"
+if [ -f "$HOME_DIR/themes/musey-light.json" ]; then
+	clear_path "$BACKUP_DIR/musey-light.json.bak"
+	cp "$HOME_DIR/themes/musey-light.json" "$BACKUP_DIR/musey-light.json.bak"
+fi
+cp "$REPO/themes/musey-light.json" "$HOME_DIR/themes/musey-light.json"
+echo "install: 主题 musey-light"
 
 # auto-title：现编到 ~/.local/bin，二进制不入库。
 if command -v go >/dev/null 2>&1; then

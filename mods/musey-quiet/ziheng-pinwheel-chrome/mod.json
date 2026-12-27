@@ -1,8 +1,0 @@
-{
-  "place": "none",
-  "title": "工作区栏",
-  "cloned_from": {
-    "name": "workspace-chrome",
-    "version": "0.1.13"
-  }
-}

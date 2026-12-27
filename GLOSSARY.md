@@ -32,5 +32,5 @@ _Avoid_: 改官方 mod、汉化补丁（听着像 patch 官方本体）
 
 **复制安装**:
 用 `cp -R` 把 mod 复制进 `~/.config/herdr-app/mods/<id>`，而不是软链到仓库目录。
-理由见 ADR-0005：软链会让 mod 内部的相对 import 解析到 app home 之外，整个 mod 加载失败。
+软链会让 mod 内部的相对 import 解析到 app home 之外，整个 mod 加载失败。
 _Avoid_: 软链安装、链接安装
