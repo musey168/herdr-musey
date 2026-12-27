@@ -20,6 +20,15 @@ import {
   window,
 } from "herdr";
 import { sampleTokenPlan, sampleUsageStats } from "./lib/aliyun.js";
+import {
+  codexHealthLevel,
+  formatAppServerSummary,
+  formatAuthSummary,
+  formatRolloutSummary,
+  formatThreadsDetail,
+  formatThreadsSummary,
+  sampleCodexHealth,
+} from "./lib/codex-health.js";
 import { collectDiskBreakdown } from "./lib/disk.js";
 import { hookUsageSummary } from "./lib/hook-usage.js";
 import {
@@ -53,6 +62,7 @@ const MOD = "musey-monitor";
 const LOCAL_INTERVAL_MS = 10_000;
 const CODEX_INTERVAL_MS = 3_000;
 const TOKEN_PLAN_INTERVAL_MS = 300_000;
+const CODEX_HEALTH_INTERVAL_MS = 1_800_000;
 const DISK_INTERVAL_MS = 900_000;
 const TICK_MS = 2_000;
 const PANELS = ["files", "changes", "monitor", "codex", "scheduler", "todos"];
@@ -113,6 +123,22 @@ const EMPTY_CODEX = {
 };
 const EMPTY_DISK = { updatedAt: 0, error: null, name: "", totalBytes: 0, usedBytes: 0, freeBytes: 0, categories: [] };
 const EMPTY_TOKEN_PLAN = { updatedAt: 0, error: null, percent: null, resetAt: null, hasQuotaData: null };
+const EMPTY_CODEX_HEALTH = {
+  updatedAt: 0,
+  error: null,
+  overallStatus: null,
+  codexVersion: null,
+  rollouts: { files: null, bytes: null },
+  threads: {
+    status: null,
+    issueCount: null,
+    missingActiveRows: null,
+    staleRows: null,
+    scanErrors: null,
+  },
+  appServer: { status: null, detail: null },
+  auth: { status: null, mode: null },
+};
 const EMPTY_USAGE = {
   updatedAt: 0,
   error: null,
@@ -182,17 +208,20 @@ export default class Monitor extends View {
     this.codex = null;
     this.disk = null;
     this.tokenPlan = null;
+    this.codexHealth = null;
     this.usage = null;
     this.localAt = 0;
     this.codexAt = 0;
     this.codexSelectedTerminal = null;
     this.diskAt = 0;
     this.tokenPlanAt = 0;
+    this.codexHealthAt = 0;
     this.usageAt = 0;
     this.samplingLocal = false;
     this.samplingCodex = false;
     this.samplingDisk = false;
     this.samplingTokenPlan = false;
+    this.samplingCodexHealth = false;
     this.samplingUsage = false;
     this.refreshing = false;
     this.wasShown = false;
@@ -223,12 +252,15 @@ export default class Monitor extends View {
       this.codexAt = 0;
       this.tokenPlanAt = 0;
       this.usageAt = 0;
+      // Codex 健康要跑 codex doctor（约 10 秒），不随面板显示重置，按 30 分钟缓存复用。
     }
     if (!this.samplingLocal && now - this.localAt >= LOCAL_INTERVAL_MS) this.sampleLocalNow(cx);
     if (!this.samplingCodex && now - this.codexAt >= CODEX_INTERVAL_MS) this.sampleCodexNow(cx);
     if (!this.samplingDisk && now - this.diskAt >= DISK_INTERVAL_MS) this.sampleDiskNow(cx);
     if (!this.samplingTokenPlan && now - this.tokenPlanAt >= TOKEN_PLAN_INTERVAL_MS) this.sampleTokenPlanNow(cx);
     if (!this.samplingUsage && now - this.usageAt >= TOKEN_PLAN_INTERVAL_MS) this.sampleUsageNow(cx);
+    if (!this.samplingCodexHealth && now - this.codexHealthAt >= CODEX_HEALTH_INTERVAL_MS)
+      this.sampleCodexHealthNow(cx);
   }
 
   async fetchLocal() {
@@ -330,6 +362,15 @@ export default class Monitor extends View {
     }
   }
 
+  async fetchCodexHealth() {
+    try {
+      this.codexHealth = await sampleCodexHealth(exec, home());
+    } catch (e) {
+      const error = message(e);
+      this.codexHealth = this.codexHealth ? { ...this.codexHealth, error } : { ...EMPTY_CODEX_HEALTH, error };
+    }
+  }
+
   sampleLocalNow(cx) {
     this.samplingLocal = true;
     this.localAt = Date.now();
@@ -387,6 +428,16 @@ export default class Monitor extends View {
     });
   }
 
+  sampleCodexHealthNow(cx) {
+    this.samplingCodexHealth = true;
+    this.codexHealthAt = Date.now();
+    cx.spawn(async (cx) => {
+      await this.fetchCodexHealth();
+      this.samplingCodexHealth = false;
+      cx.notify();
+    });
+  }
+
   refreshNow(cx) {
     if (this.refreshing) return;
     this.refreshing = true;
@@ -415,6 +466,7 @@ export default class Monitor extends View {
     const codex = this.codex ?? EMPTY_CODEX;
     const disk = this.disk ?? EMPTY_DISK;
     const plan = this.tokenPlan ?? EMPTY_TOKEN_PLAN;
+    const codexHealth = this.codexHealth ?? EMPTY_CODEX_HEALTH;
     const usage = this.usage ?? EMPTY_USAGE;
     const hookUsage = shared("hooks.usage");
     const localLevel = healthFor(local, disk);
@@ -447,6 +499,7 @@ export default class Monitor extends View {
           .overflow_y_scrollbar()
           .child(this.localBlock(t, local, disk))
           .child(this.codexBlock(t, codex, hookUsage))
+          .child(this.codexHealthBlock(t, codexHealth))
           .child(this.tokenPlanBlock(t, plan, usage)),
       );
   }
@@ -825,6 +878,75 @@ export default class Monitor extends View {
           .child(div().text_size(9.5).text_color(t.dim).child(`最近 ${visible.length} 次采样`)),
       )
       .child(h_flex().h(28).items_end().gap(3).children(bars));
+  }
+
+  codexHealthBlock(t, health) {
+    const waiting = health.updatedAt === 0 && (health.error === null || health.error === undefined);
+    const hasStatus = health.overallStatus !== null && health.overallStatus !== undefined;
+    const level = hasStatus ? codexHealthLevel(health.overallStatus) : "ok";
+    const statusTone = hasStatus ? toneFor(level, t) : t.dim;
+    const valueTone = (status) => {
+      if (status === null || status === undefined) return t.foreground;
+      const itemLevel = codexHealthLevel(status);
+      return itemLevel === "ok" ? t.foreground : toneFor(itemLevel, t);
+    };
+    const version =
+      health.codexVersion === null || health.codexVersion === undefined ? null : `v${health.codexVersion}`;
+    const threadsDetail = formatThreadsDetail(health.threads);
+    const row = (label, value, tone = t.foreground, tip = null) =>
+      h_flex()
+        .items_center()
+        .gap(6)
+        .child(div().w(76).flex_none().text_size(11).text_color(t.muted).child(label))
+        .child(
+          div()
+            .flex_1()
+            .text_size(11.5)
+            .text_color(tone)
+            .when(tip !== null && tip !== undefined, (el) => el.tooltip(tip))
+            .child(value),
+        );
+    return v_flex()
+      .id("monitor-codex-health")
+      .p(10)
+      .gap(6)
+      .rounded(8)
+      .bg(t.surface)
+      .border_1()
+      .border_color(t.border)
+      .child(
+        h_flex()
+          .items_center()
+          .gap(8)
+          .child(div().size(8).rounded(4).bg(statusTone))
+          .child(div().font_semibold().text_size(13).child("Codex 健康"))
+          .when(version !== null, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(version)))
+          .when(hasStatus, (el) =>
+            el.child(div().text_size(10.5).text_color(statusTone).child(HEALTH_WORD[level])),
+          )
+          .child(div().flex_1())
+          .when(health.updatedAt > 0, (el) =>
+            el.child(div().text_size(10.5).text_color(t.dim).child(`更新于 ${formatClock(health.updatedAt)}`)),
+          ),
+      )
+      .when(health.error !== null && health.error !== undefined, (el) =>
+        el.child(this.stale(t, health.error, health.updatedAt)),
+      )
+      .when(waiting, (el) => el.child(div().text_size(11.5).text_color(t.dim).child("正在采集…")))
+      .when(!waiting, (el) =>
+        el
+          .child(row("Rollout 文件", formatRolloutSummary(health.rollouts)))
+          .child(
+            row(
+              "Thread 问题",
+              formatThreadsSummary(health.threads),
+              valueTone(health.threads?.status),
+              threadsDetail,
+            ),
+          )
+          .child(row("app-server", formatAppServerSummary(health.appServer), valueTone(health.appServer?.status)))
+          .child(row("auth", formatAuthSummary(health.auth), valueTone(health.auth?.status))),
+      );
   }
 
   localBlock(t, local, disk) {
