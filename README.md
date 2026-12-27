@@ -220,8 +220,9 @@ PreModelRequest / PostModelRequest`），把精简后的事件追加到 `~/.conf
 （最长 120 秒），拿到 allow / deny 就输出决定，超时就不输出、退回 Codex 自己的确认框；`hooks.json` 里给它的 timeout 是 150 秒。
 
 `git-identity-guard.js` 是 PreToolUse 的同步守卫：命令里同时有 git 提交动作和 `-c user.name/user.email`、`--author`、
-`GIT_AUTHOR_*` / `GIT_COMMITTER_*` 这类临时改身份的东西就 deny（commit message 里只是提到这些词不算）。
-GitHub 按邮箱认作者，写错会多出陌生 contributor。
+`GIT_AUTHOR_*` / `GIT_COMMITTER_*` 这类临时改身份的东西就 deny；commit message 里带 `Co-authored-by:` 也 deny
+（commit message 里只是提到这些词不算）。GitHub 按邮箱认作者、也把 Co-authored-by 里的人算成 contributor，
+写错或乱加会多出陌生 contributor。
 
 `mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（窗口在前台且终端已聚焦时不重复；
 窗口不在前台时即使终端聚焦也提醒；Herdr 已弹 needs you 时不重复；标题带 space 名），

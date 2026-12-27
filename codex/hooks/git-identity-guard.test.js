@@ -60,6 +60,16 @@ test("拦 --author 和 GIT_AUTHOR_* / GIT_COMMITTER_* 环境变量", () => {
   }
 });
 
+test("拦 commit message 里的 Co-authored-by: trailer", () => {
+  for (const command of [
+    'git commit -m "feat: x\n\nCo-authored-by: musey-lane <musey@local>"',
+    "git commit -F msg.txt --cleanup=strip && echo 'Co-authored-by: firstmate <firstmate@local>' >> msg.txt",
+    "git commit -m \"$(cat <<'EOF'\nfeat: x\n\nCo-authored-by: firstmate <firstmate@local>\nEOF\n)\"",
+  ]) {
+    assert.ok(denied(command), `应该拦：${command}`);
+  }
+});
+
 test("放行：commit message 里只是提到这些词", () => {
   for (const command of [
     'git commit -q -m "docs: 禁止 git -c user.email / --author 临时改身份"',
@@ -75,6 +85,8 @@ test("放行：正常的 git 命令和别的身份用法", () => {
   for (const command of [
     "git commit -m hello",
     "git status",
+    "echo 'Co-authored-by: x' > note.md",
+    "grep -r 'co-authored-by:' docs/",
     "git -c user.email=t@t log -1",
     "git config user.email t@t && git commit -m x",
     "git config --global user.name Musey",
