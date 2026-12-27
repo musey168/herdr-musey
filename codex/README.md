@@ -12,6 +12,7 @@
 | `hooks/session-start-context.js` | `~/.codex/scripts/session-start-context.js` | 开工时读项目现状文件 |
 | `hooks/stop-plan-guard.js` | `~/.codex/scripts/stop-plan-guard.js` | 计划没做完时拦一次 Stop |
 | `hooks/event-bridge.js` | `~/.codex/scripts/event-bridge.js` | 把 hook 事件裁剪后追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（超过 1 MiB 轮转） |
+| `hooks/git-identity-guard.js` | `~/.codex/scripts/git-identity-guard.js` | PreToolUse 守卫：拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 这类临时改 commit 身份的命令（deny） |
 | `hooks/worktree-sweep.js` | `~/.codex/scripts/worktree-sweep.js` | SessionEnd hook：清理已合并且干净的 `codex/*` worktree（不加 `--force`） |
 | `scripts/sync-herdr-skills.sh` | `~/.codex/scripts/sync-herdr-skills.sh` | 从 herdr-core / herdr-app 官方仓库同步 SKILL.md |
 | `skills/scope-guard/SKILL.md` | `~/.codex/skills/scope-guard/SKILL.md` | 边界守卫 skill |
