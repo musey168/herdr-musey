@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,6 +20,7 @@ function run(input, env = {}) {
       HERDR_APP_HOME: home,
       HC_TERMINAL_ID: "t1f2",
       HC_SCOPE: "scope-1",
+      MUSEY_APPROVAL_WAIT_MS: "0", // 走 spawnSync 的用例不等审批收件箱
       ...env,
     },
   });
@@ -375,4 +376,107 @@ test("normalizeEvent 带默认值与未知事件", () => {
   assert.equal(bridge.normalizeEvent({}, {}, 123), null);
   assert.equal(bridge.normalizeEvent(null, {}, 123), null);
   assert.deepEqual(bridge.normalizeEvent({ hook_event_name: "FutureEvent" }, {}, 123).payload, {});
+});
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(check, timeoutMs = 4000) {
+  const start = Date.now();
+  for (;;) {
+    const value = check();
+    if (value) return value;
+    if (Date.now() - start > timeoutMs) throw new Error("waitFor 超时");
+    await sleep(20);
+  }
+}
+
+// PermissionRequest 会卡住等审批收件箱，测试里用异步 spawn，才能自己往 decisions/ 写回复。
+function spawnBridge(input, env = {}) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "musey-approvals-test-"));
+  const child = spawn(process.execPath, [SCRIPT], {
+    env: { ...process.env, HERDR_APP_HOME: home, HC_TERMINAL_ID: "t1f2", ...env },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const out = [];
+  child.stdout.on("data", (chunk) => out.push(chunk));
+  child.stdin.end(JSON.stringify(input));
+  const done = new Promise((resolve) => {
+    child.on("close", (code) => resolve({ code, stdout: Buffer.concat(out).toString("utf8") }));
+  });
+  return { home, done };
+}
+
+const permissionInput = {
+  hook_event_name: "PermissionRequest",
+  session_id: "s1",
+  turn_id: "turn-1",
+  cwd: "/tmp/project",
+  tool_name: "shell",
+  tool_input: { command: "rm -rf build" },
+};
+
+test("PermissionRequest：收件箱写 allow 决定后，hook 输出 allow 的 hookSpecificOutput", async (t) => {
+  const { home, done } = spawnBridge(permissionInput);
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, "data", "musey-approvals");
+  const pendingDir = path.join(dir, "pending");
+  const file = await waitFor(() => {
+    const names = fs.existsSync(pendingDir) ? fs.readdirSync(pendingDir) : [];
+    return names.length ? path.join(pendingDir, names[0]) : null;
+  });
+  const record = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(record.tool_name, "shell");
+  assert.equal(record.tool_input.command, "rm -rf build");
+  assert.equal(record.terminal, "t1f2");
+  assert.equal(record.session_id, "s1");
+  assert.ok(record.expires_at > record.ts);
+
+  fs.mkdirSync(path.join(dir, "decisions"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "decisions", `${record.id}.json`), JSON.stringify({ behavior: "allow" }));
+  const result = await done;
+  assert.equal(result.code, 0);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } },
+  });
+  assert.deepEqual(fs.readdirSync(pendingDir), []);
+  assert.deepEqual(fs.readdirSync(path.join(dir, "decisions")), []);
+  const history = fs.readFileSync(path.join(dir, "history.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(history.at(-1).behavior, "allow");
+  assert.equal(history.at(-1).tool_name, "shell");
+});
+
+test("PermissionRequest：等不到收件箱回复就不输出（交回 Codex 自己的确认框）", (t) => {
+  const r = run(permissionInput, { MUSEY_APPROVAL_WAIT_MS: "60" });
+  cleanup(t, r.home);
+  assert.equal(r.result.status, 0);
+  assert.equal(r.result.stdout, "");
+  const dir = path.join(r.home, "data", "musey-approvals");
+  assert.deepEqual(fs.readdirSync(path.join(dir, "pending")), []);
+  const history = fs.readFileSync(path.join(dir, "history.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(history.at(-1).behavior, "timeout");
+  assert.equal(r.lines.at(-1).event, "PermissionRequest");
+});
+
+test("PermissionRequest：deny 决定带 message 透传给 Codex", async (t) => {
+  const { home, done } = spawnBridge(permissionInput);
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, "data", "musey-approvals");
+  const pendingDir = path.join(dir, "pending");
+  const file = await waitFor(() => {
+    const names = fs.existsSync(pendingDir) ? fs.readdirSync(pendingDir) : [];
+    return names.length ? path.join(pendingDir, names[0]) : null;
+  });
+  const record = JSON.parse(fs.readFileSync(file, "utf8"));
+  fs.mkdirSync(path.join(dir, "decisions"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "decisions", `${record.id}.json`),
+    JSON.stringify({ behavior: "deny", message: "在 Herdr 审批收件箱里拒绝了" }),
+  );
+  const result = await done;
+  assert.deepEqual(JSON.parse(result.stdout), {
+    hookSpecificOutput: {
+      hookEventName: "PermissionRequest",
+      decision: { behavior: "deny", message: "在 Herdr 审批收件箱里拒绝了" },
+    },
+  });
 });

@@ -377,6 +377,7 @@ export default class Tabs extends View {
         .when(panelIcons && enabled.includes("codex"), el => el.child(panelButton("codex", "会话", "mods/musey-codex/codex.svg")))
         .when(panelIcons && enabled.includes("scheduler"), el => el.child(panelButton("scheduler", "定时任务", "mods/herdr-scheduler/clock.svg")))
         .when(panelIcons && enabled.includes("todos"), el => el.child(panelButton("todos", "待办", "mods/musey-todo/todo.svg")))
+        .when(panelIcons && enabled.includes("approvals"), el => el.child(panelButton("approvals", "审批", "mods/musey-approvals/approvals.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "最小化", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "还原" : "最大化", () => run("window.maximize"), !windows, captionSize))
