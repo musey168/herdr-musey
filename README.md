@@ -82,7 +82,9 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 `codex/hooks/` 把 Codex 的 `SessionStart / Stop / PermissionRequest / Interrupt / SessionEnd / PostToolUse(update_plan) / PostModelRequest`
 事件追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（权限 0600）。`mods/musey-hooks` 常驻监听这个文件：
 本轮完成 / 需要确认 / 被中断时发通知（终端已聚焦或 Herdr 已提醒时不重复），并把 session、逐请求 token 用量和
-`update_plan` 计划写到 `hooks.sessions` / `hooks.usage` / `hooks.plan`。改过 `hooks.json` 要在 Codex 的 `/hooks` 里重新信任。
+`update_plan` 计划写到 `hooks.sessions` / `hooks.usage` / `hooks.plan`。监控的「Codex 上下文」卡显示本地 hook 用量累计；
+归档恢复 Codex 会话时优先用 `hooks.sessions` 里的 session id（找不到再退回屏幕抓取）；待办面板显示「Codex 当前计划」，
+可以一键导入为待办。改过 `hooks.json` 要在 Codex 的 `/hooks` 里重新信任。
 
 ## MCP（只读）
 
