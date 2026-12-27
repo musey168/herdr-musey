@@ -25,7 +25,7 @@
 - 原地写的新文件是 untracked：不要 `git add -A`，按路径精确 add。
 
 ## musey-workbench 仓库
-- 任务碰到 `~/Desktop/herdr-musey`（github.com/musey168/musey-workbench）或它装出去的东西（`~/.config/herdr-app` 的 mods / 布局 / 主题 / 数据、`~/.codex` 的配置与 hooks、`mcp/musey`）时，做完主动维护更新仓库，不等用户提醒：README / AGENTS.md / GLOSSARY / `codex/*.tmpl` 跟实际改动对齐（`install.sh` 是拷贝不是软链，本机已装副本改了也要回写仓库），验证后自己 commit + push，合并按仓库 AGENTS.md 的授权直接做。
+- 任务碰到 `~/Desktop/musey-workbench`（github.com/musey168/musey-workbench）或它装出去的东西（`~/.config/herdr-app` 的 mods / 布局 / 主题 / 数据、`~/.codex` 的配置与 hooks、`mcp/musey`）时，做完主动维护更新仓库，不等用户提醒：README / AGENTS.md / GLOSSARY / `codex/*.tmpl` 跟实际改动对齐（`install.sh` 是拷贝不是软链，本机已装副本改了也要回写仓库），验证后自己 commit + push，合并按仓库 AGENTS.md 的授权直接做。
 - 更新前先核实真实情况：翻历史会话（`~/.codex/sessions`、`sessions_list`、归档）、`git worktree list` 与各分支 `git log`、GitHub 的 PR / issue，弄清哪些改动已合入 main、已 push、哪些还在别的会话的 worktree 里；只写核实过的内容，不凭记忆，避免偏差。
 
 ## 本机
