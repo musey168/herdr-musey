@@ -1,1 +1,13 @@
-{ "place": "none", "title": "监控" }
+{
+  "place": "none",
+  "title": "监控",
+  "palette": [
+    {
+      "title": "打开监控",
+      "command": "layout.select",
+      "args": { "stack": "panel-body", "child": "monitor" },
+      "words": "monitor 监控 cpu 内存 磁盘 面板",
+      "group": "Musey"
+    }
+  ]
+}

@@ -496,11 +496,21 @@
       },
       "edge": "bottom",
       "align": "end"
+    },
+    {
+      "id": "badge-engine",
+      "content": {
+        "mod": "musey-badge"
+      },
+      "edge": "bottom",
+      "align": "end"
     }
   ],
   "cloned_from": {
     "name": "main",
     "version": "0.1.21"
   },
+  "terminal_menu": "musey-terminal-menu",
+  "link_handlers": ["musey-link"],
   "toast": "ziheng-pinwheel-toast"
 }
