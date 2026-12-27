@@ -542,12 +542,12 @@ export default class Monitor extends View {
       .bg(t.raised)
       .border_1()
       .border_color(t.border)
-      .tooltip("来自本地 Codex hooks（PostModelRequest）的跨会话累计")
+      .tooltip("本机全部 Codex 会话的 token 累计（来自 Codex hooks 的 PostModelRequest 事件，不是 hook 本身的开销）")
       .child(
         h_flex()
           .items_center()
           .gap(6)
-          .child(div().font_semibold().text_size(12).child("本地用量"))
+          .child(div().font_semibold().text_size(12).child("Codex 累计用量"))
           .child(div().flex_1())
           .when(summary.at > 0, (el) =>
             el.child(div().text_size(10).text_color(t.dim).child(`最近 ${formatClock(summary.at)}`)),
@@ -559,7 +559,7 @@ export default class Monitor extends View {
           .items_baseline()
           .gap(6)
           .child(div().text_size(18).font_semibold().child(formatTokens(summary.totalTokens)))
-          .child(div().text_size(10.5).text_color(t.dim).child("累计 tokens"))
+          .child(div().text_size(10.5).text_color(t.dim).child("tokens（本机全部会话）"))
           .child(div().flex_1())
           .child(div().text_size(11.5).text_color(t.foreground).child(countText)),
       )
