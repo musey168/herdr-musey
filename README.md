@@ -28,7 +28,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 
 | 路径 | 是什么 |
 | --- | --- |
-| `layouts/musey.json` | 统一布局：左侧空间与代理列表、顶部标签栏、右侧面板栈 |
+| `layouts/musey.json` | 统一布局：左侧空间树（space 下挂它的 agent）、顶部标签栏、右侧面板栈 |
 | `mods/musey-monitor/` | 本机监控：CPU、内存、交换、GPU、磁盘、储存空间构成；Codex 当前上下文、Codex 累计用量、Codex 健康；阿里云 Token Plan 的配额和用量统计 |
 | `mods/musey-codex/` | Codex 会话：本机全部 Codex 会话（含没开在 Herdr 里的），常驻 helper 快照，可跳转 / resume / 发话 / 归档，运行中的会话显示当前计划进度 |
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
@@ -126,7 +126,7 @@ Codex 请求确认（`PermissionRequest`）时，`event-bridge.js` 把请求写�
 和 herdr-archive / herdr-settle 那类项目一样是真归档：先把每个终端的工作目录、命令和 agent 会话 id 记下来，
 再关掉终端，内存会真的释放。
 
-- 归档：鼠标停在左侧会话上点归档图标，或右键会话 / 标签页选「归档（关闭终端，可恢复）」。
+- 归档：鼠标停在左侧空间树里的会话上点归档图标，或右键会话 / 标签页选「归档（关闭终端，可恢复）」。
   agent 正在 `working` 或 `blocked` 时会拒绝，等它停下来再归档。
 - 恢复：左下角「已归档 N」里点一条，按原来的 space / tab id 重建终端。Codex 跑 `codex resume <id>`，
   Claude 跑 `claude --resume <id>`，然后恢复名字和顺序并切过去。右键条目可以只删记录。
