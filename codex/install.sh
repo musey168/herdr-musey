@@ -31,6 +31,7 @@ if [ "$DRY_RUN" = 1 ]; then
 	echo "  scripts/session-start-context.js"
 	echo "  scripts/stop-plan-guard.js"
 	echo "  scripts/event-bridge.js"
+	echo "  scripts/git-identity-guard.js"
 	echo "  scripts/worktree-sweep.js"
 	echo "  scripts/sync-herdr-skills.sh"
 	echo "  skills/scope-guard/SKILL.md"
@@ -50,7 +51,7 @@ backup() {
 }
 
 for f in config.toml AGENTS.md hooks.json \
-	scripts/session-start-context.js scripts/stop-plan-guard.js scripts/event-bridge.js scripts/worktree-sweep.js scripts/sync-herdr-skills.sh \
+	scripts/session-start-context.js scripts/stop-plan-guard.js scripts/event-bridge.js scripts/git-identity-guard.js scripts/worktree-sweep.js scripts/sync-herdr-skills.sh \
 	skills/scope-guard/SKILL.md bailian-models.json; do
 	backup "$CODEX_HOME/$f"
 done
@@ -62,6 +63,7 @@ render "$REPO/hooks.json.tmpl" > "$CODEX_HOME/hooks.json"
 cp "$REPO/hooks/session-start-context.js" "$CODEX_HOME/scripts/session-start-context.js"
 cp "$REPO/hooks/stop-plan-guard.js" "$CODEX_HOME/scripts/stop-plan-guard.js"
 cp "$REPO/hooks/event-bridge.js" "$CODEX_HOME/scripts/event-bridge.js"
+cp "$REPO/hooks/git-identity-guard.js" "$CODEX_HOME/scripts/git-identity-guard.js"
 cp "$REPO/hooks/worktree-sweep.js" "$CODEX_HOME/scripts/worktree-sweep.js"
 cp "$REPO/scripts/sync-herdr-skills.sh" "$CODEX_HOME/scripts/sync-herdr-skills.sh"
 cp "$REPO/skills/scope-guard/SKILL.md" "$CODEX_HOME/skills/scope-guard/SKILL.md"
@@ -70,6 +72,7 @@ cp "$REPO/models/bailian-models.json" "$CODEX_HOME/bailian-models.json"
 chmod +x "$CODEX_HOME/scripts/session-start-context.js" \
 	"$CODEX_HOME/scripts/stop-plan-guard.js" \
 	"$CODEX_HOME/scripts/event-bridge.js" \
+	"$CODEX_HOME/scripts/git-identity-guard.js" \
 	"$CODEX_HOME/scripts/worktree-sweep.js" \
 	"$CODEX_HOME/scripts/sync-herdr-skills.sh"
 
