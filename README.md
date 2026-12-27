@@ -90,21 +90,6 @@ herdr-app do layout.switch '{"name":"musey"}'
 
 自动标题的常驻服务要自己注册一次：`herdr-auto-title desktop install`；它的开关是 `cmd-alt-t`。
 
-## 卸载
-
-把 `~/.config/herdr-app/mods/` 下的 `musey-monitor`、`herdr-scheduler`、`musey-todo`、`musey-archive`、
-`auto-title`、`musey-zh-*`、`ziheng-pinwheel-*` 移到废纸篓，删掉 `layouts/musey.json` 和
-`themes/musey-light.json`，再把 `keys.json` 里的 `layout:musey` 段和 `global.cmd-alt-t` 删掉
-（或者换回同目录的 `keys.json.bak`）。`data/musey-todo/`、`data/herdr-scheduler/` 要不要留自己定。
-
-## 已知限制
-
-- 定时任务只在 Herdr.app 运行时触发；没有系统级 daemon。
-- 监控只采这台 Mac（`sysctl` / `vm_stat` / `iostat` / `powermetrics`），不连别的机器。
-- 自动标题的 Go 二进制不入库，`install.sh` 现场编译；没装 Go 就跳过。
-- 改 mod 文件会热加载；新增或删除 mod 需要重启 Herdr.app。
-- 会话归档不保存标签内的分屏和 scrollback；pi 等还没接上自动 resume 的 agent 会按原命令重新拉起。
-
 ## 许可
 
 MIT © 2026 musey，见 [LICENSE](LICENSE)。
