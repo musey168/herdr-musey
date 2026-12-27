@@ -1,0 +1,69 @@
+# 现状
+
+这份文件记的是**这台 Mac 上实际装了什么**（快照：2026-12-28）。仓库里的 `mods/`、`codex/`、`layouts/` 等是源文件或模板；
+这里只列结果，装到哪、怎么还原看 [README](../README.md) 和 [codex/README](../codex/README.md)。
+
+## Codex
+
+### skills（`~/.codex/skills/`）
+
+| skill | 来自 |
+| --- | --- |
+| `scope-guard` | 本仓库 `codex/skills/scope-guard/SKILL.md`（`codex/install.sh` 还原） |
+| `herdr-app`、`herdr-core` | 官方仓库的 SKILL.md，`~/.codex/scripts/sync-herdr-skills.sh` 同步 |
+| `ego-browser` | 软链 → `~/.local/share/ego/ego-skills`（ego-browser 自己安装） |
+| `.system/` 的 7 个：`create-statusline`、`imagegen`、`match-settings-to-the-task`、`openai-docs`、`review-agent`、`skill-creator`、`skill-installer` | Codex 自带 |
+| `mattpocock-skills:*`（39 个，engineering / productivity / in-progress / misc） | 插件 `mattpocock-skills@mattpocock` 带 |
+
+### plugins（`~/.codex/config.toml` 的 `[marketplaces.*]` / `[plugins.*]`）
+
+| 插件 | 状态 | 来源 |
+| --- | --- | --- |
+| `mattpocock-skills@mattpocock` | 开启 | marketplace `mattpocock`：`https://github.com/mattpocock/skills.git`；缓存版本 1.3.2 |
+
+### MCP servers（`~/.codex/config.toml` 的 `[mcp_servers.*]`）
+
+| 名字 | 来自 | 干什么 |
+| --- | --- | --- |
+| `musey` | 本仓库 `mcp/musey/server.py`（`install.sh` 装到 `~/.config/herdr-app/mcp/musey/`） | 9 个工具：5 个只读 + 4 个受控动作 |
+| `musey-context` | `mods/musey-monitor/lib/codex_provider.py` | 状态栏 `tui.status_line_provider` 的 `statusline` 工具 |
+| `codex_tui` | 停用（`enabled = false`，`http://127.0.0.1:9/mcp`） | 占位，没在用 |
+
+### hooks（`~/.codex/hooks.json`）
+
+- 14 个事件：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest。
+- 4 个脚本（`~/.codex/scripts/`）：`session-start-context.js`（开工读项目现状）、`stop-plan-guard.js`（计划没做完拦一次 Stop）、`event-bridge.js`（事件写进 `~/.config/herdr-app/data/musey-hooks/events.jsonl`）、`worktree-sweep.js`（SessionEnd 清已合并且干净的 `codex/*` worktree）。
+- 改动 `hooks.json` 后要在 Codex 的 `/hooks` 里重新信任（`[hooks.state]` 哈希跟本机绑定，不进仓库）。
+
+### 其他 Codex 设置
+
+- 模型：`deepseek-v4.1-flash-1214`，provider `bailian-cli`（`BAILIAN_API_KEY` 环境变量）；1M 上下文，自动压缩 400000。
+- statusline：`musey-context` 的 `statusline` 工具 + 7 段（model-with-reasoning / current-dir / git-branch / thread-name / run-state / task-progress / thread-id）。
+- 全局规则：`~/.codex/AGENTS.md`（源 `codex/AGENTS.md.tmpl`）；模型目录：`~/.codex/bailian-models.json`（源 `codex/models/`）。
+- 完整字段看 `codex/config.toml.tmpl`。
+
+## Herdr
+
+### 布局 / 主题 / 键位
+
+| 装到 | 来自 |
+| --- | --- |
+| `~/.config/herdr-app/layouts/musey.json` | `layouts/musey.json` |
+| `~/.config/herdr-app/themes/musey-light.json` | `themes/musey-light.json` |
+| `~/.config/herdr-app/keys.json` | 根 `keys.json` + 各 mod 自带 keys（`layout:musey` 段覆盖） |
+
+### mods（`~/.config/herdr-app/mods/`，58 个）
+
+- 本仓库装的 34 个：12 个（`auto-title`、`musey-monitor`、`musey-codex`、`herdr-scheduler`、`musey-todo`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 2 个（`ziheng-pinwheel-pane`、`ziheng-pinwheel-toast`）+ 20 个汉化克隆（`musey-zh-*`）。
+- Herdr 官方 24 个：`agents`、`changes`、`confirm`、`files`、`help`、`machine-add`、`menu`、`new-menu`、`pane`、`peek`、`picker`、`prompt`、`sheet-pane`、`sheet-side`、`sheet-tabs`、`spaces`、`tabs`、`terminals-bar`、`terminals-pane`、`toast`、`win98`、`workspace-chrome`、`workspace-status`、`worktree`。
+
+### 其他 Herdr 东西
+
+- herdr-core 模板（`~/.config/herdr-core/templates/`）：`reviewer`、`fix`、`test`、`release` ← `herdr-core/templates/`（`hc run <模板名>` 用）。
+- `~/.local/bin/herdr-auto-title`：`vendor/herdr-auto-title` 编译的 Go 二进制（`install.sh` 有 Go 时编）。
+- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-monitor/…`）、`~/.config/herdr-app/shared.json`（`hooks.*`、`musey.archive`）。
+- 本机约定 `~/.config/herdr-app/AGENTS.local.md`：个人笔记，不在仓库。
+
+## 不进仓库的
+
+`~/.codex/auth.json`、`~/.codex/sessions/`、`history.jsonl`、`[projects.*]` 信任、`[hooks.state]` 信任哈希、`~/.codex/skills/.system/`、插件缓存，以及 `~/.codex/config.toml` 里的 `experimental_bearer_token`（模板里用 `env_key`）。
