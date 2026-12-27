@@ -1,14 +1,17 @@
 // Codex hooks 事件接收（常驻 headless）：watchFolder 消费 data/musey-hooks/events.jsonl，
-// 发 Stop / PermissionRequest / Interrupt 通知，并把 session、token 用量和计划写到 shared("hooks.*")。
+// 发 Stop / PermissionRequest / Interrupt 通知，把 session、token 用量和计划写到 shared("hooks.*")，
+// 收到 SessionEnd 时自动 `codex archive <session_id>`（config.json 的 autoArchive 可关）。
 import { View, div } from "gpui-kit";
-import { agents, appHome, checking, notify, props, setShared, shared, watchFolder } from "herdr";
+import { agents, appHome, checking, exec, notify, props, setShared, shared, watchFolder } from "herdr";
 import * as fs from "fs/promises";
+import { ARCHIVE_TIMEOUT_MS, CONFIG_FILE, archiveArgs, autoArchiveEnabled, pickArchives } from "./lib/archive.js";
 import { EVENTS_FILE, applyEvents, notificationFor, parseLines, stateFromShared } from "./lib/events.js";
 
 const TICK = 10_000; // watchFolder 被回收或漏事件时的兜底
 const CURSOR_KEY = "hooks.cursor";
 const DIR = () => `${appHome()}/data/musey-hooks`;
 const EVENTS = () => `${DIR()}/${EVENTS_FILE}`;
+const CONFIG = () => `${DIR()}/${CONFIG_FILE}`;
 
 const snap = (state) => ({
   sessions: JSON.stringify(state.sessions),
@@ -24,6 +27,8 @@ export default class Hooks extends View {
     this.silent = false; // 首次跑或文件被截断时：只补状态，不补通知
     this.busy = false; // 防止 watch 与兜底 tick 同时消费
     this.published = null; // 上次写到 shared 的值，避免重复 setShared
+    this.archived = new Set(); // 已触发过自动归档的 session id
+    this.archiveQueue = Promise.resolve(); // 归档串行执行，避免重复
     if (checking() || !props()?.headless) return; // 只有 headless 副本消费，避免多副本重复通知
 
     cx.spawn(async (cx) => {
@@ -107,6 +112,7 @@ export default class Hooks extends View {
         const action = agent ? { name: "agent.focus", args: { terminal: agent.address } } : undefined;
         notify({ ...message, timeout: 5000, ...(action ? { action } : {}) });
       }
+      this.queueArchive(events); // 只对实时事件归档，首次补历史状态时不补归档
     }
     const current = snap(this.state);
     const changed = (key) => result.touched.has(key) && current[key] !== this.published[key];
@@ -122,6 +128,26 @@ export default class Hooks extends View {
       this.published.plan = current.plan;
       setShared("hooks.plan", this.state.plan);
     }
+  }
+
+  queueArchive(events) {
+    this.archiveQueue = this.archiveQueue
+      .then(async () => {
+        const config = await fs.readFile(CONFIG(), "utf8").catch(() => null);
+        const { ids, archived } = pickArchives(events, autoArchiveEnabled(config), this.archived);
+        this.archived = archived;
+        for (const id of ids) {
+          try {
+            const result = await exec("codex", archiveArgs(id), { timeout: ARCHIVE_TIMEOUT_MS });
+            if (result.code !== 0) {
+              console.log(`musey-hooks: 自动归档 ${id} 失败（exit ${result.code}）：${(result.stderr ?? "").trim()}`);
+            }
+          } catch (error) {
+            console.log(`musey-hooks: 自动归档 ${id} 失败：${error?.message ?? error}`); // 失败不重试
+          }
+        }
+      })
+      .catch(() => {}); // 队列不因意外错误断掉
   }
 
   render() {
