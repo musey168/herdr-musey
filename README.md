@@ -18,7 +18,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
 | `mods/musey-todo/` | 待办：自然语言添加、优先级、标签、子任务、重复、搜索，还能开个 tab 交给 agent 做 |
 | `mods/musey-archive/` | 会话归档：记录目录、命令和会话 id，关掉终端，之后恢复并 resume |
-| `mods/musey-hooks/` | Codex hooks 事件：消费 `data/musey-hooks/events.jsonl`，发通知并更新 `hooks.*` 共享状态 |
+| `mods/musey-hooks/` | Codex hooks 事件：消费 `data/musey-hooks/events.jsonl`，发通知、更新 `hooks.*` 共享状态，并在 `SessionEnd` 时自动归档会话 |
 | `mods/musey-auto-title/` | 终端标签自动改名；Go 源码在 `vendor/herdr-auto-title/`，安装时现编 |
 | `mods/musey-quiet/` | 窗格标题和通知条的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
@@ -86,6 +86,11 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 `update_plan` 计划写到 `hooks.sessions` / `hooks.usage` / `hooks.plan`。监控的「Codex 上下文」卡显示本地 hook 用量累计；
 归档恢复 Codex 会话时优先用 `hooks.sessions` 里的 session id（找不到再退回屏幕抓取）；待办面板显示「Codex 当前计划」，
 可以一键导入为待办。改过 `hooks.json` 要在 Codex 的 `/hooks` 里重新信任。
+
+收到 `SessionEnd` 且 `session_id` 是合法 UUID 时，`mods/musey-hooks` 会自动执行 `codex archive <session_id>`
+（每个 session 只归档一次，失败只记日志、不重试）。默认开启；在
+`~/.config/herdr-app/data/musey-hooks/config.json` 写 `{"autoArchive": false}` 可关闭，文件缺失或 JSON 损坏都按默认开启。
+没有游标时回放的历史事件只补状态，不补通知，也不补归档。
 
 ## MCP（只读）
 
