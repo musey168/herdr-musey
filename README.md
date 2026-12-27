@@ -13,7 +13,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | 路径 | 是什么 |
 | --- | --- |
 | `layouts/musey.json` | 统一布局：左侧空间与代理列表、顶部标签栏、右侧面板栈 |
-| `mods/musey-monitor/` | 本机监控：CPU、内存、交换、GPU、磁盘与储存空间构成，另带阿里云 Token Plan 的配额和用量统计 |
+| `mods/musey-monitor/` | 本机监控：CPU、内存、交换、GPU、磁盘与储存空间构成，Codex 当前上下文，另带阿里云 Token Plan 的配额和用量统计 |
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
 | `mods/musey-todo/` | 待办：自然语言添加、优先级、标签、子任务、重复、搜索，还能开个 tab 交给 agent 做 |
 | `mods/musey-archive/` | 会话归档：记录目录、命令和会话 id，关掉终端，之后恢复并 resume |
@@ -38,6 +38,10 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 监控只读这台 Mac 的本地数据（10 秒一次），阿里云 Token Plan 的配额和用量走本机 `bl` 登录态
 （5 分钟一次；没登录会提示 `bl auth login --oauth --config token-plan`），储存空间构成 15 分钟一次；
 面板不在窗口里时不采样。GPU 功耗要 `sudo -n powermetrics` 读得到才有，没有就只显示占用。
+
+「Codex 上下文」卡看的是当前聚焦的 Codex 标签，读的是当前上下文窗口，不是会话累计：
+优先用 Codex 官方 statusline 的实时快照，没接上的旧会话从 `~/.codex/sessions` 的 rollout 日志里补；
+多开了 Codex 会话时，点卡片里的芯片切到对应标签。
 
 待办存 `~/.config/herdr-app/data/musey-todo/tasks.json`。输入框一行写完：
 `明天 15:00 交报告 #工作 @客户 !高`（也认 今天 / 后天 / 周X / M月D日 / 每天 / 每周 等）。任务可以加子任务和重复；
@@ -81,6 +85,8 @@ sh install.sh
 2. 布局写到 `~/.config/herdr-app/layouts/musey.json`，浅色主题写到 `~/.config/herdr-app/themes/musey-light.json`。
 3. 键位合并进 `~/.config/herdr-app/keys.json`：仓库的 `layout:musey` 段直接覆盖，其余只补缺的。
 4. 有 Go 就把 `vendor/herdr-auto-title` 编译到 `~/.local/bin/herdr-auto-title`。
+5. 在 Codex 里注册 `musey-context` statusline 提供方，并让 `tui.status_line_provider` 指向它；
+   `~/.codex/config.toml` 里已经配了别的自定义 provider 时不动，原文件备份在 `musey-backups/` 下。
 
 脚本不切布局、不重启 Herdr.app、不动 Herdr 官方 mod，也不改登录服务。装完重启 Herdr.app，然后：
 
