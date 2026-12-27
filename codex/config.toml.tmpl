@@ -25,6 +25,7 @@ wire_api = "responses"
 requires_openai_auth = true
 
 [tui]
+status_line_provider = { server = "musey-context", tool = "statusline" }
 status_line = [ "model-with-reasoning", "current-dir", "git-branch", "thread-name", "run-state", "task-progress", "thread-id" ]
 status_line_use_colors = true
 
@@ -44,7 +45,6 @@ responses_websockets_v2 = true
 daemon_auto_start = false
 goals = true
 async_compaction = true
-multi_agent = false
 multi_agent_v2 = false
 deferred_tool_world_state = false
 
@@ -62,15 +62,15 @@ enabled = false
 enabled = false
 url = "http://127.0.0.1:9/mcp"
 
-# musey 只读 MCP server（stdio，5 个只读工具）；由根目录 install.sh 安装到 ~/.config/herdr-app/mcp/musey。
+# musey 只读 MCP server（stdio，5 个只读 + 4 个受控动作工具）；由根目录 install.sh 安装到 ~/.config/herdr-app/mcp/musey。
 [mcp_servers.musey]
 command = "python3"
 args = ["-u", "{{HOME}}/.config/herdr-app/mcp/musey/server.py"]
-enabled = true
-required = false
-startup_timeout_sec = 5
-tool_timeout_sec = 15
-default_tools_approval_mode = "auto"
+
+# musey-monitor 的官方 statusline 提供方；根目录 install.sh 也会注册同一段。
+[mcp_servers.musey-context]
+command = "python3"
+args = ["-u", "{{HOME}}/.config/herdr-app/mods/musey-monitor/lib/codex_provider.py"]
 
 [marketplaces.mattpocock]
 source_type = "git"
