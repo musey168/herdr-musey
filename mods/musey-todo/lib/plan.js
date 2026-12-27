@@ -22,6 +22,7 @@ export function normalizeHookPlan(value) {
   if (steps.length === 0) return null;
   return {
     sessionId: clean(value.session_id) || null,
+    terminal: clean(value.terminal) || null,
     cwd: clean(value.cwd),
     explanation: clean(value.explanation),
     steps,

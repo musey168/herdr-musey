@@ -192,6 +192,39 @@ def load_official_snapshots(directory: Path) -> dict[str, dict]:
     return snapshots
 
 
+def load_hook_sessions(app_home: Path) -> dict[str, str]:
+    """Herdr 标签 -> 当前正在跑的 Codex 会话 id（来自 hooks.sessions）。"""
+    path = app_home / "shared.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    sessions = raw.get("hooks.sessions")
+    if isinstance(sessions, str):
+        try:
+            sessions = json.loads(sessions)
+        except ValueError:
+            return {}
+    if not isinstance(sessions, list):
+        return {}
+
+    latest = {}
+    for item in sessions:
+        if not isinstance(item, dict) or item.get("ended_at"):
+            continue
+        terminal = _as_text(item.get("terminal"))
+        session_id = _as_text(item.get("session_id"))
+        if not terminal or not session_id:
+            continue
+        updated = _as_int(item.get("updated_at")) or 0
+        current = latest.get(terminal)
+        if current is None or updated > current[0]:
+            latest[terminal] = (updated, session_id)
+    return {terminal: session_id for terminal, (_updated, session_id) in latest.items()}
+
+
 def _candidate_score(target: dict, candidate: dict) -> int | None:
     target_text, target_truncated = _normalize_title(target.get("title"))
     candidate_text, candidate_truncated = _normalize_title(candidate.get("title"))
@@ -223,6 +256,14 @@ def _candidate_for(thread: dict, snapshot: dict | None) -> dict:
             }
         )
     return candidate
+
+
+def _hook_match(target: dict, candidates: list[dict], hook_sessions: dict[str, str]) -> dict | None:
+    terminal = _as_text(target.get("terminal"))
+    thread_id = hook_sessions.get(terminal) if terminal else None
+    if not thread_id:
+        return None
+    return next((candidate for candidate in candidates if candidate.get("threadId") == thread_id), None)
 
 
 def _best_match(target: dict, candidates: list[dict]) -> dict | None:
@@ -389,6 +430,7 @@ def collect_context(app_home: Path, codex_home: Path, targets: list[dict], selec
     threads = load_threads(codex_home)
     snapshots = load_official_snapshots(app_home / "data" / "musey-monitor" / "codex-context")
     threads_by_id = {thread["threadId"]: thread for thread in threads}
+    hook_sessions = load_hook_sessions(app_home)
 
     candidates = []
     all_ids = set(threads_by_id) | set(snapshots)
@@ -399,7 +441,9 @@ def collect_context(app_home: Path, codex_home: Path, targets: list[dict], selec
 
     sessions = []
     for target in targets:
-        candidate = _best_match(target, candidates)
+        candidate = _hook_match(target, candidates, hook_sessions)
+        if candidate is None:
+            candidate = _best_match(target, candidates)
         if candidate is None:
             candidate = _fallback_by_workspace(target, targets, candidates, now_ms)
         if candidate is None:
