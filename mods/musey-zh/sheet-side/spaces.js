@@ -69,7 +69,7 @@ export const PALETTE = [
 ];
 export const DEFAULT_COLOR = PALETTE[0][0];
 // A machine's state, as the list shows it.
-export const STATE_TEXT = {
+const STATE_TEXT = {
   connected: "已连接", disconnected: "已断开", needs_login: "需要登录",
   asleep: "休眠", unreachable: "不可达", loading: "连接中", temporary: "临时",
 };
@@ -740,8 +740,6 @@ export class SpaceList {
         letters: lettersOn(),
         spaceById: new Map(sp.map((s) => [s.id, s])),
         termByAddr: new Map(terminals().map((k) => [k.address, k])),
-        machines: this.machines,
-        stateText: STATE_TEXT,
       });
       this.activeAt = this.inbox.activeAt;
       this.bottomRows = this.inbox.bottomRows ?? [];
