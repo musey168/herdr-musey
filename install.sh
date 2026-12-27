@@ -151,6 +151,17 @@ fi
 cp "$REPO/themes/musey-light.json" "$HOME_DIR/themes/musey-light.json"
 echo "install: 主题 musey-light"
 
+# herdr-core 模板：~/.config/herdr-core/templates/*.md（hc run <模板名> 用）。
+# 独立 HERDR_APP_HOME 验收不碰本机 ~/.config/herdr-core。
+if [ -z "${HERDR_APP_HOME:-}" ] && [ -d "$REPO/herdr-core/templates" ]; then
+	mkdir -p "$HOME/.config/herdr-core/templates"
+	for f in "$REPO"/herdr-core/templates/*.md; do
+		[ -f "$f" ] || continue
+		cp "$f" "$HOME/.config/herdr-core/templates/$(basename "$f")"
+	done
+	echo "install: herdr-core 模板 -> $HOME/.config/herdr-core/templates"
+fi
+
 # Codex：注册 musey 只读 MCP 和 musey-monitor 的官方 statusline 提供方。
 # 独立 HERDR_APP_HOME 验收不触碰本机 ~/.codex。
 if [ -z "${HERDR_APP_HOME:-}" ] && command -v codex >/dev/null 2>&1; then
