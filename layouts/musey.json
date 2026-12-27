@@ -288,16 +288,6 @@
               "part": "foot"
             }
           }
-        },
-        {
-          "id": "usage-limits",
-          "type": "block",
-          "size": {
-            "px": 28
-          },
-          "content": {
-            "mod": "usage-limits"
-          }
         }
       ]
     },
@@ -388,7 +378,7 @@
                     {
                       "id": "panel-body",
                       "type": "stack",
-                      "active": "hostlight",
+                      "active": "monitor",
                       "children": [
                         {
                           "id": "files",
@@ -411,17 +401,17 @@
                           }
                         },
                         {
-                          "id": "hostlight",
+                          "id": "monitor",
                           "type": "block",
                           "content": {
-                            "mod": "hostlight"
+                            "mod": "musey-monitor"
                           }
                         },
                         {
-                          "id": "automations",
+                          "id": "scheduler",
                           "type": "block",
                           "content": {
-                            "mod": "automations"
+                            "mod": "herdr-scheduler"
                           }
                         }
                       ]
@@ -457,6 +447,19 @@
           "children": []
         }
       ]
+    }
+  ],
+  "floating": [
+    {
+      "id": "scheduler-engine",
+      "content": {
+        "mod": "herdr-scheduler",
+        "props": {
+          "headless": true
+        }
+      },
+      "edge": "bottom",
+      "align": "end"
     }
   ],
   "cloned_from": {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 一键安装：所有 musey mod + musey 布局 + 键位 + 两个 Go 组件。
+# 一键安装：所有 musey mod + musey 布局 + 键位 + auto-title Go 组件。
 #
 # 用法：
 #   sh install.sh                       装到 ~/.config/herdr-app
@@ -23,9 +23,8 @@ BACKUP_DIR=$HOME_DIR/musey-backups
 mkdir -p "$HOME_DIR/mods" "$HOME_DIR/layouts" "$BACKUP_DIR"
 
 # repo 里的 mod 目录名 -> 装进 app home 时的 id。
-# usage-limits / hostlight / auto-title / automations 用上游 id：这几个 mod 的代码里
-# 写死了自己的目录（图标路径、额度 helper 脚本、Go 侧 modName），改 id 会直接失效。
-# 它们都不是 Herdr 官方 mod，不占用官方 id。
+# auto-title 用上游 id：代码写死了自己的目录，改 id 会直接失效。
+# musey-monitor / herdr-scheduler 同样不与 Herdr 官方 mod 冲突。
 install_mod() {
 	src=$1
 	id=$2
@@ -39,10 +38,9 @@ install_mod() {
 	echo "install: mod $id"
 }
 
-install_mod "$REPO/mods/musey-usage" usage-limits
-install_mod "$REPO/mods/musey-hosts" hostlight
 install_mod "$REPO/mods/musey-auto-title" auto-title
-install_mod "$REPO/mods/musey-automations" automations
+install_mod "$REPO/mods/musey-monitor" musey-monitor
+install_mod "$REPO/mods/herdr-scheduler" herdr-scheduler
 
 for dir in "$REPO"/mods/musey-quiet/*/; do
 	[ -f "$dir/mod.json" ] || continue
@@ -117,16 +115,14 @@ for line in kept:
 PY
 echo "install: 键位 $HOME_DIR/keys.json"
 
-# 两个 Go 组件：现编到 ~/.local/bin，二进制不入库。
+# auto-title：现编到 ~/.local/bin，二进制不入库。
 if command -v go >/dev/null 2>&1; then
 	mkdir -p "$BIN_DIR"
 	( cd "$REPO/vendor/herdr-auto-title" && go build -o "$BIN_DIR/herdr-auto-title" ./cmd/herdr-auto-title )
 	echo "install: $BIN_DIR/herdr-auto-title"
-	( cd "$REPO/vendor/herdr-automations" && go build -o "$BIN_DIR/herdr-automations" . )
-	echo "install: $BIN_DIR/herdr-automations"
 	GO_STATUS=0
 else
-	echo "install: 没找到 go，跳过两个 Go 组件（brew install go 后重跑）" >&2
+	echo "install: 没找到 go，跳过 auto-title（brew install go 后重跑）" >&2
 	GO_STATUS=1
 fi
 
@@ -134,8 +130,8 @@ echo
 echo "装好了。下一步："
 echo "  1. 重启 Herdr.app（mod 与布局要重新加载）"
 echo "  2. 在布局列表里切到 musey（脚本不替你切）"
-echo "  3. 验收：herdr-app check $HOME_DIR/mods/hostlight"
-echo "  4. 可选：定时任务常驻 -> herdr-automations service install"
+echo "  3. 验收：herdr-app check $HOME_DIR/mods/musey-monitor"
+echo "  4. 验收：herdr-app check $HOME_DIR/mods/herdr-scheduler"
 echo "  5. 可选：自动标题开机自启 -> herdr-auto-title desktop install"
 
 exit $GO_STATUS

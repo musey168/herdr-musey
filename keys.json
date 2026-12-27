@@ -18,14 +18,14 @@
       "command": "layout.select",
       "args": {
         "stack": "panel-body",
-        "child": "hostlight"
+        "child": "monitor"
       }
     },
     "cmd-shift-a": {
       "command": "layout.select",
       "args": {
         "stack": "panel-body",
-        "child": "automations"
+        "child": "scheduler"
       }
     }
   }
