@@ -221,8 +221,9 @@ export default class Tabs extends View {
     if (this.menu) return this.renderMenu(t);
     const space = spaces().find(p => p.active);
     // 已搞定（tab.settle）的标签页不在标签栏露出，收进「已搞定」里；它还在后台跑。
+    // 唯独当前正在看的那个标签页永远留在标签栏——不然它连标题和 × 都没了。
     const settled = (space?.tabs ?? []).filter(tab => tab.settled);
-    const shown = (space?.tabs ?? []).filter(tab => !tab.settled);
+    const shown = (space?.tabs ?? []).filter(tab => !tab.settled || tab.active);
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes();
@@ -298,6 +299,7 @@ export default class Tabs extends View {
         .when(!squeeze && Boolean(c.zoomed), el => el.child(svg("mods/musey-zh-pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))
         .when(!squeeze && c.status === "working", el => el.child(svg("mods/musey-zh-workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(!squeeze && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
+        .when(!squeeze && c.settled, el => el.child(div().flex_none().tooltip("已搞定（仍在后台运行）").child(svg("mods/workspace-chrome/archive.svg").size(12).text_color(t.dim))))
         .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))
           .accessibility_label("关闭标签页").tooltip("关闭标签页")
           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/musey-zh-pane/close.svg").size(12))));
