@@ -8,6 +8,7 @@
 import * as fs from "fs/promises";
 import { hc, exec, appHome, home, settings, shared as hostShared, setShared, terminals as hostTerminals, spaces, panes, notify, readTextFile, writeTextFile } from "herdr";
 import { parse, due, next, duration, items, remember, dayFile, keepDays, expired, rows, going, working, still, settled, HOLD } from "./schedule.js";
+import { execArgs, execTimeout, parseExecEvents, queueArgs, shortThreadId, stderrSummary, textSummary } from "./codex.js";
 import { say } from "./i18n.js";
 
 // What the host reads while the panel draws: a render reads the same terminals and keys dozens of times,
@@ -579,6 +580,10 @@ async function handle(bot, item) {
 function api(bot, row) {
   const own = (thread) => `${bot}:${thread}`;
   const handling = (what) => { if (!row) throw new Error(`ctx.${what} works in handle only`); };
+  const done = (note) => {
+    if (row) return patch(row, { status: "handled", note });
+    record({ id: hex(8), bot, at: Date.now(), trigger: "poll", status: "handled", note });
+  };
   return {
     home: home(), exec, notify, spaces, panes, terminals,
     thread: (name) => terminals().find((k) => k.state === "live" && k.labels?.["scheduler.thread"] === own(name))?.address ?? null,
@@ -601,6 +606,34 @@ function api(bot, row) {
       if (row) return patch(row, { status: "skipped", note: String(why) });
       record({ id: hex(8), bot, at: Date.now(), trigger: "poll", item: item?.key == null ? undefined : String(item.key), status: "skipped", note: String(why) });
     },
+    // Queues a message for an existing Codex session with the official `codex queue`. Records the
+    // row (or a poll row) as handled, and throws when the queue failed.
+    async codexQueue(threadId, text) {
+      const args = queueArgs(threadId, text);
+      const bin = await codexBin();
+      const r = await runCodex("codex queue", bin, args, { timeout: 30_000 });
+      if (r.code !== 0) throw codexError("codex queue", r);
+      done(`queued to ${shortThreadId(threadId)}`);
+    },
+    // Runs `codex exec` once, out of sight (no tab, no hc terminal): { code, text, tokens? }. The
+    // row reads handled with a summary of the reply; a failed run or no final message throws with
+    // a stderr summary, so the usual failed path records it.
+    async codexExec(prompt, options = {}) {
+      const opts = options ?? {};
+      const cwd = opts.cwd == null ? null : typeof opts.cwd === "string" ? expand(opts.cwd) : opts.cwd;
+      const args = execArgs(prompt, { cwd });
+      const timeout = execTimeout(opts.timeout);
+      const bin = await codexBin();
+      const r = await runCodex("codex exec", bin, args, { timeout });
+      if (r.code !== 0) throw codexError("codex exec", r);
+      const parsed = parseExecEvents(r.stdout);
+      if (!parsed.text) {
+        const detail = textSummary(parsed.error, 300) || stderrSummary(r.stderr, r.stdout);
+        throw new Error(detail ? `codex exec returned no final message: ${detail}` : "codex exec returned no final message");
+      }
+      done(textSummary(parsed.text));
+      return parsed.tokens ? { code: r.code, text: parsed.text, tokens: parsed.tokens } : { code: r.code, text: parsed.text };
+    },
     state: {
       get: (key) => (shared("scheduler.state") ?? {})[bot]?.[key],
       // undefined removes the key. Written only when it changes: every setShared redraws every mod.
@@ -611,6 +644,34 @@ function api(bot, row) {
       },
     },
   };
+}
+
+// The codex program: "codex" on PATH, or the copy musey-codex falls back to.
+let codexBinPath = null;
+async function codexBin() {
+  if (codexBinPath) return codexBinPath;
+  for (const candidate of ["codex", `${home()}/.local/bin/codex`]) {
+    try {
+      if ((await exec(candidate, ["--version"], { timeout: 5000 })).code === 0) return (codexBinPath = candidate);
+    } catch {}
+  }
+  throw new Error("codex command not found");
+}
+
+// Runs codex without a terminal. A launch error or a timeout (exec throws) reads like a failed run.
+async function runCodex(what, bin, args, options) {
+  try { return await exec(bin, args, options); }
+  catch (e) {
+    const detail = stderrSummary(e?.message ?? e) || "exec error";
+    throw new Error(`${what} failed: ${detail}`);
+  }
+}
+
+// A failed codex run as an Error: the stderr summary, or the exit code when there is nothing else.
+function codexError(what, result) {
+  const code = Number(result?.code);
+  const detail = stderrSummary(result?.stderr, result?.stdout) || `exit code ${Number.isFinite(code) ? code : "?"}`;
+  return new Error(`${what} failed: ${detail}`);
 }
 
 // A history row's state now: what was recorded, or what its terminal is doing.
