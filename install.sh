@@ -55,6 +55,11 @@ install_mod "$REPO/mods/herdr-scheduler" herdr-scheduler
 install_mod "$REPO/mods/musey-todo" musey-todo
 install_mod "$REPO/mods/musey-archive" musey-archive
 install_mod "$REPO/mods/musey-hooks" musey-hooks
+install_mod "$REPO/mods/musey-quick" musey-quick
+install_mod "$REPO/mods/musey-badge" musey-badge
+install_mod "$REPO/mods/musey-terminal-menu" musey-terminal-menu
+install_mod "$REPO/mods/musey-codex-send" musey-codex-send
+install_mod "$REPO/mods/musey-link" musey-link
 
 for dir in "$REPO"/mods/musey-quiet/*/; do
 	[ -f "$dir/mod.json" ] || continue
