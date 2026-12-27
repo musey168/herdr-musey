@@ -240,9 +240,9 @@ export default class Tabs extends View {
       this.selectedIndex = active;
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
-    // 本地改动（captain 要求）：机器资源 / 定时任务两个面板的按钮也由这一排画，
+    // 本地改动：监控 / 定时任务两个面板的按钮也由这一排画，
     // 和文件 / 变更 挨在一起、同一基线，不再单独占位导致错位。
-    const enabled = shared("workspace.panels") ?? ["files", "changes", "hostlight", "automations"];
+    const enabled = shared("workspace.panels") ?? ["files", "changes", "monitor", "scheduler"];
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -373,8 +373,8 @@ export default class Tabs extends View {
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "文件", "mods/musey-zh-files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "变更", "mods/musey-zh-changes/changes.svg")))
-        .when(panelIcons && enabled.includes("hostlight"), el => el.child(panelButton("hostlight", "机器资源", "mods/hostlight/hosts.svg")))
-        .when(panelIcons && enabled.includes("automations"), el => el.child(panelButton("automations", "定时任务", "mods/automations/automations.svg")))
+        .when(panelIcons && enabled.includes("monitor"), el => el.child(panelButton("monitor", "监控", "mods/musey-monitor/monitor.svg")))
+        .when(panelIcons && enabled.includes("scheduler"), el => el.child(panelButton("scheduler", "定时任务", "mods/herdr-scheduler/clock.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "最小化", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "还原" : "最大化", () => run("window.maximize"), !windows, captionSize))
