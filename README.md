@@ -10,6 +10,20 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 
 ![musey 布局（浅色）](assets/overview-light.png)
 
+## 数据流
+
+对应架构图里的 1–5：
+
+1. **读数据** — `musey-monitor` 每 10 秒读本机（CPU / 内存 / GPU / 磁盘）和 Codex 当前上下文；`musey-codex` 读常驻 helper 写的会话快照（`codex app-server` 的 `thread/list`）；`musey-hooks` 消费 `data/musey-hooks/events.jsonl`；`herdr-scheduler` 按 `jobs/*.js` 触发；`musey-todo` 读 `data/musey-todo/tasks.json`。
+2. **派活** — 会话面板 / 待办 / 终端右键菜单用 `codex queue` 把话发到已有会话，或新开 tab 跑 `codex resume`；MCP `musey` 的 `codex_queue` 是同一件事的 agent 入口。
+3. **交结果** — Codex 的 14 个 hook 事件经 `event-bridge.js` 写进 `events.jsonl`，`musey-hooks` 常驻消费 → 写 `hooks.sessions` / `hooks.usage` / `hooks.plan` 共享状态、发通知、`SessionEnd` 自动归档。
+4. **提醒你** — 桌面通知、Dock 角标（blocked 优先，其次 done）、命令面板、`cmd-alt-n` 快速加待办浮层。
+5. **你动一下** — 点一条会话就切过去，确认待办，或在浮层里加一条：都落回同一份数据文件或直接切标签。
+
+安装：`sh install.sh` → `sh codex/install.sh` → 重启 Herdr → `herdr-app do layout.switch '{"name":"musey"}'`。
+
+本机实际装了什么（skills、plugins、MCP、hooks、mods、模板）见 [docs/state.md](docs/state.md)。
+
 ## 组成
 
 | 路径 | 是什么 |
