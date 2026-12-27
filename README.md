@@ -54,7 +54,8 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 
 待办存 `~/.config/herdr-app/data/musey-todo/tasks.json`。输入框一行写完：
 `明天 15:00 交报告 #工作 @客户 !高`（也认 今天 / 后天 / 周X / M月D日 / 每天 / 每周 等）。任务可以加子任务和重复；
-「新建 tab 交给 agent」会开一个 tab 让 agent 去做，做完要你点「确认完成」才算完成。
+「新建 tab 交给 agent」会开一个 tab 让 agent 去做；详情页也能从最近 10 个已有 Codex 会话里选一个，
+用 `codex queue` 把这条待办发到该会话。两条路做完都要你点「确认完成」才算完成。
 
 ![待办](assets/todo.png)
 
