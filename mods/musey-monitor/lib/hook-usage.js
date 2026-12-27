@@ -1,4 +1,4 @@
-// Codex hooks 的本地用量（shared("hooks.usage")）：整理成监控卡片用的结构化摘要。
+// Codex hooks 记录的「Codex 累计用量」（shared("hooks.usage")）：整理成监控卡片用的结构化摘要。
 // 纯函数，不 import herdr / gpui-kit，`node --test` 能直接跑。
 
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
