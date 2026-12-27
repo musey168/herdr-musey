@@ -32,7 +32,7 @@
 ### hooks（`~/.codex/hooks.json`）
 
 - 14 个事件：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest。
-- 4 个脚本（`~/.codex/scripts/`）：`session-start-context.js`（开工读项目现状）、`stop-plan-guard.js`（计划没做完拦一次 Stop）、`event-bridge.js`（事件写进 `~/.config/herdr-app/data/musey-hooks/events.jsonl`）、`worktree-sweep.js`（SessionEnd 清已合并且干净的 `codex/*` worktree）。
+- 5 个脚本（`~/.codex/scripts/`）：`session-start-context.js`（开工读项目现状）、`stop-plan-guard.js`（计划没做完拦一次 Stop）、`event-bridge.js`（事件写进 `~/.config/herdr-app/data/musey-hooks/events.jsonl`）、`git-identity-guard.js`（PreToolUse 拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 临时改 commit 身份）、`worktree-sweep.js`（SessionEnd 清已合并且干净的 `codex/*` worktree）。
 - 改动 `hooks.json` 后要在 Codex 的 `/hooks` 里重新信任（`[hooks.state]` 哈希跟本机绑定，不进仓库）。
 
 ### 其他 Codex 设置
