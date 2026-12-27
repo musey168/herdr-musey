@@ -107,7 +107,7 @@ test("PostToolUse(update_plan) 写 hooks.plan", () => {
     },
   };
   const { state, touched } = applyEvents(emptyState(), [event]);
-  assert.deepEqual([...touched], ["plan"]);
+  assert.deepEqual([...touched], ["activity", "plan"]);
   assert.deepEqual(state.plan, {
     session_id: "s1",
     terminal: "t1",
@@ -119,8 +119,141 @@ test("PostToolUse(update_plan) 写 hooks.plan", () => {
     ],
     at: 50,
   });
-  assert.equal(state.sessions.length, 0);
+  assert.equal(state.sessions.length, 1);
+  assert.equal(state.sessions[0].last_tool, "update_plan");
+  assert.equal(state.sessions[0].tool_calls, 1);
   assert.equal(state.usage.requests, 0);
+});
+
+test("UserPromptSubmit 记录最近 prompt、次数和 permission_mode", () => {
+  const events = [
+    { event: "SessionStart", ts: 10, session_id: "s1", terminal: "t1", payload: { source: "startup" } },
+    {
+      event: "UserPromptSubmit",
+      ts: 20,
+      session_id: "s1",
+      payload: { prompt: "  帮我\n 看看 repo  ", permission_mode: "default" },
+    },
+    { event: "UserPromptSubmit", ts: 30, session_id: "s1", payload: { prompt: "第二条" } },
+  ];
+  const { state, touched } = applyEvents(emptyState(), events);
+  assert.deepEqual([...touched], ["sessions"]);
+  const session = state.sessions[0];
+  assert.equal(session.last_prompt, "第二条");
+  assert.equal(session.prompts, 2);
+  assert.equal(session.permission_mode, "default");
+  assert.equal(session.last_event, "UserPromptSubmit");
+});
+
+test("PreCompact / PostCompact 更新压缩状态", () => {
+  const events = [
+    { event: "SessionStart", ts: 10, session_id: "s1", payload: { source: "startup" } },
+    { event: "PreCompact", ts: 20, session_id: "s1", payload: { trigger: "auto" } },
+  ];
+  let { state, touched } = applyEvents(emptyState(), events);
+  assert.deepEqual([...touched], ["sessions"]);
+  assert.equal(state.sessions[0].compacting, true);
+  assert.equal(state.sessions[0].compact_trigger, "auto");
+
+  ({ state, touched } = applyEvents(state, [{ event: "PostCompact", ts: 30, session_id: "s1", payload: { trigger: "auto" } }]));
+  assert.deepEqual([...touched], ["sessions"]);
+  assert.equal(state.sessions[0].compacting, false);
+  assert.equal(state.sessions[0].compactions, 1);
+  assert.equal(state.sessions[0].last_compact_at, 30);
+  assert.equal(state.sessions[0].compact_trigger, "auto");
+});
+
+test("SubagentStart / SubagentStop 记录 subagents，不覆盖主会话 last_message", () => {
+  const events = [
+    { event: "SessionStart", ts: 10, session_id: "s1", terminal: "t1", payload: { source: "startup" } },
+    { event: "Stop", ts: 20, session_id: "s1", payload: { last_assistant_message: "主会话", stop_hook_active: false } },
+    {
+      event: "SubagentStart",
+      ts: 30,
+      session_id: "s1",
+      payload: { agent_id: "a1", agent_type: "reviewer", model: "gpt-5" },
+    },
+    {
+      event: "SubagentStop",
+      ts: 40,
+      session_id: "s1",
+      payload: { agent_id: "a1", agent_type: "reviewer", last_assistant_message: "子任务完成", stop_hook_active: false },
+    },
+  ];
+  const { state, touched } = applyEvents(emptyState(), events);
+  assert.deepEqual([...touched], ["sessions"]);
+  const session = state.sessions[0];
+  assert.equal(session.last_message, "主会话");
+  assert.equal(session.subagent_runs, 1);
+  assert.deepEqual(session.subagents, [
+    {
+      agent_id: "a1",
+      agent_type: "reviewer",
+      started_at: 30,
+      status: "done",
+      stopped_at: 40,
+      last_message: "子任务完成",
+    },
+  ]);
+});
+
+test("PreToolUse / PostToolUse 记录工具活动，子 agent 工具事件不覆盖主会话", () => {
+  const state = emptyState();
+  const started = applyEvents(state, [
+    {
+      event: "PreToolUse",
+      ts: 10,
+      session_id: "s1",
+      payload: { tool_name: "exec_command", tool_use_id: "call-1", tool_input: { command: "ls" } },
+    },
+    {
+      event: "PreToolUse",
+      ts: 11,
+      session_id: "s1",
+      payload: { tool_name: "exec_command", tool_use_id: "call-2", tool_input: { command: "pwd" }, agent_id: "a1", agent_type: "reviewer" },
+    },
+    {
+      event: "PostToolUse",
+      ts: 12,
+      session_id: "s1",
+      payload: { tool_name: "exec_command", tool_use_id: "call-1", tool_input: { command: "ls" } },
+    },
+  ]);
+  assert.deepEqual([...started.touched], ["activity"]);
+  const session = started.state.sessions[0];
+  assert.equal(session.last_tool, "exec_command");
+  assert.equal(session.tool_calls, 1);
+  assert.equal(session.last_tool_at, 12);
+  assert.equal(session.last_event, "PostToolUse");
+});
+
+test("PreModelRequest + PostModelRequest 计算请求耗时并清理 pending", () => {
+  const pre = {
+    event: "PreModelRequest",
+    ts: 1000,
+    session_id: "s1",
+    payload: { request_id: "req-1", attempt_number: 1, kind: "sampling", model: "gpt-5" },
+  };
+  const post = {
+    event: "PostModelRequest",
+    ts: 1250,
+    session_id: "s1",
+    payload: {
+      request_id: "req-1",
+      attempt_number: 1,
+      model: "gpt-5",
+      status: "completed",
+      token_usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+    },
+  };
+  const first = applyEvents(emptyState(), [pre]);
+  assert.equal(first.touched.size, 0);
+  assert.equal(first.state.pending["req-1#1"], 1000);
+
+  const second = applyEvents(first.state, [post]);
+  assert.deepEqual([...second.touched], ["usage"]);
+  assert.equal(second.state.usage.last.duration_ms, 250);
+  assert.equal(second.state.pending["req-1#1"], undefined);
 });
 
 test("stateFromShared 接住坏数据", () => {
@@ -131,17 +264,27 @@ test("stateFromShared 接住坏数据", () => {
   assert.equal(state.plan, null);
 });
 
-test("notificationFor: 只看 Stop / PermissionRequest / Interrupt", () => {
+test("notificationFor: 只有 Stop / PermissionRequest / Interrupt / PostCompact 会通知", () => {
   const now = 1_000_000;
   const stop = { event: "Stop", ts: now, payload: { last_assistant_message: "  完成\n了  ", stop_hook_active: false } };
   const permission = { event: "PermissionRequest", ts: now, payload: { tool_name: "shell" } };
   const interrupt = { event: "Interrupt", ts: now, payload: {} };
+  const compact = { event: "PostCompact", ts: now, payload: { trigger: "auto" } };
 
   assert.deepEqual(notificationFor(stop, null, now), { title: "Codex 本轮完成", body: "完成 了", level: "info" });
   assert.deepEqual(notificationFor(permission, null, now), { title: "Codex 需要你确认", body: "shell", level: "warning" });
   assert.deepEqual(notificationFor(interrupt, null, now), { title: "Codex 被中断", body: "", level: "info" });
+  assert.deepEqual(notificationFor(compact, null, now), { title: "Codex 已压缩上下文", body: "自动压缩", level: "info" });
+  assert.deepEqual(notificationFor({ ...compact, payload: { trigger: "manual" } }, null, now), {
+    title: "Codex 已压缩上下文",
+    body: "手动压缩",
+    level: "info",
+  });
   assert.equal(notificationFor({ event: "SessionStart", ts: now }, null, now), null);
   assert.equal(notificationFor({ event: "PostModelRequest", ts: now }, null, now), null);
+  assert.equal(notificationFor({ event: "UserPromptSubmit", ts: now }, null, now), null);
+  assert.equal(notificationFor({ event: "SubagentStop", ts: now }, null, now), null);
+  assert.equal(notificationFor({ event: "PostToolUse", ts: now }, null, now), null);
 });
 
 test("notificationFor: 避开聚焦中 / OSC 7501 已提醒 / 续跑 / 旧事件", () => {
@@ -159,4 +302,9 @@ test("notificationFor: 避开聚焦中 / OSC 7501 已提醒 / 续跑 / 旧事件
   const permission = { event: "PermissionRequest", ts: now, payload: { tool_name: "shell" } };
   assert.equal(notificationFor(permission, { focused: false, status: "blocked" }, now), null);
   assert.ok(notificationFor(permission, { focused: false, status: "working" }, now));
+
+  const compact = { event: "PostCompact", ts: now, payload: { trigger: "auto" } };
+  assert.equal(notificationFor(compact, { focused: true, status: "working" }, now), null);
+  assert.equal(notificationFor({ ...compact, ts: now - NOTIFY_MAX_AGE_MS - 1 }, null, now), null);
+  assert.ok(notificationFor(compact, { focused: false, status: "working" }, now));
 });
