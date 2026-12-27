@@ -1,7 +1,8 @@
-// A lazy file browser for the focused pane's folder, with bounded read-only previews.
+// A lazy file browser for the focused pane's folder, with bounded editable previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, props, openOverlay, nextCommand, checking } from "herdr";
+import { languageFor, preview, MAX_EDIT_CHARS } from "./lib/view.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -55,7 +56,6 @@ function location() {
 }
 const key = () => JSON.stringify(location());
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
-const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000;
 
 async function directory(path, on) {
@@ -86,9 +86,48 @@ async function directory(path, on) {
 export default class Files extends View {
   init(_props, cx) {
     this.saved = new Map();
+    this.drafts = new Map(); // absolute path -> unsaved editor text
+    this.handle = cx.focus_handle();
+    this.file = null; this.fileKey = null; this.code = null; this.original = ""; this.draft = ""; this.dirty = false;
+    this.readonly = false; this.busy = false; this.note = null; this.noteOk = null; this.fileError = null;
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
+    if (!checking()) cx.spawn(async cx => {
+      for (;;) {
+        let command;
+        try { command = await nextCommand(); } catch { return; }
+        this.command(command, cx);
+      }
+    });
+  }
+
+  // Keys (keys.json `mod:musey-zh-files`) and actions from the right-click menu.
+  command(command, cx) {
+    try {
+      if (command === "files-save") { this.save(cx); return; }
+      if (command === "files-refresh") { this.refresh(cx); return; }
+      if (command.startsWith("files-open-")) { this.show(decodeURIComponent(command.slice("files-open-".length)), cx); cx.notify(); return; }
+      if (command.startsWith("files-toggle-")) { this.toggle(decodeURIComponent(command.slice("files-toggle-".length)), cx); return; }
+      if (command.startsWith("files-renamed-")) {
+        const [from, to] = command.slice("files-renamed-".length).split("/").map(decodeURIComponent);
+        if (this.file === from || (this.file ?? "").startsWith(`${from}/`)) this.show(to + this.file.slice(from.length), cx);
+        this.refresh(cx);
+        return;
+      }
+      if (command.startsWith("files-removed-")) {
+        const rel = decodeURIComponent(command.slice("files-removed-".length));
+        if (this.file === rel || (this.file ?? "").startsWith(`${rel}/`)) this.show(null, cx);
+        this.refresh(cx);
+      }
+    } catch {}
+  }
+
+  openMenu(path, dir) {
+    openOverlay({
+      mod: "musey-files-menu", kind: "popup", width: 228,
+      props: { on: this.on, root: this.root, path, dir, open: path ? this.folders.has(path) : false },
+    });
   }
 
   refreshIfDue(cx) {
@@ -141,6 +180,7 @@ export default class Files extends View {
     const visiting = next !== this.context?.key;
     if (visiting) {
       if (this.context) {
+        if (this.file && this.dirty) this.drafts.set(this.draftKey(), this.code?.value() ?? this.draft);
         this.saved.set(this.context.key, { folders: this.folders, file: this.file });
         this.context.watch?.pending?.cancel();
       }
@@ -231,23 +271,74 @@ export default class Files extends View {
     cx.notify();
   }
 
+  draftKey() {
+    return this.fileKey;
+  }
+
   show(path, cx) {
-    this.code?.release(); this.code = null; this.file = path; this.fileError = null;
+    if (this.file && this.dirty) {
+      const key = this.draftKey();
+      if (key) this.drafts.set(key, this.code?.value() ?? this.draft);
+    }
+    this.code?.release(); this.code = null; this.file = path; this.fileKey = null; this.fileError = null;
+    this.original = ""; this.draft = ""; this.dirty = false; this.readonly = false; this.busy = false; this.note = null; this.noteOk = null;
     if (!path || !cx) return;
     const context = this.context, root = this.root, on = this.on;
+    const abs = under(root, path), draftKey = `${on ?? ""}\0${abs}`;
+    this.fileKey = draftKey;
     cx.spawn(async cx => {
       try {
-        const text = await readTextFile(under(root, path), { on });
+        const text = await readTextFile(abs, { on });
         if (this.file !== path || !this.current(context)) return;
         if (text === null) { this.fileError = "这个文件已不可用"; return; }
         if (text.includes("\0")) { this.fileError = "二进制文件 · 无文本预览"; return; }
-        const t = theme(), ext = path.includes(".") ? path.split(".").pop() : "txt";
-        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true,
-          value: text.length > 400000 ? text.slice(0, 400000) + "\n… （文件已截断）" : text,
+        const t = theme(), view = preview(text), saved = this.drafts.get(draftKey);
+        const useDraft = view.editable && saved != null && saved !== text;
+        if (saved === text) this.drafts.delete(draftKey);
+        const state = EditorState.new({ language: languageFor(path), readonly: !view.editable,
+          value: useDraft ? saved : view.value,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+        state.on("change", (_e, cx) => {
+          if (this.code !== state) return;
+          this.draft = state.value();
+          const dirty = this.draft !== this.original;
+          if (dirty && this.note) { this.note = null; this.noteOk = null; }
+          if (dirty !== this.dirty) { this.dirty = dirty; cx.notify(); }
+        });
+        this.code = state; this.original = text; this.draft = useDraft ? saved : text;
+        this.readonly = !view.editable; this.dirty = useDraft;
+        if (!view.editable) { this.note = `文件超过 ${MAX_EDIT_CHARS.toLocaleString()} 字符，只读预览（已截断）`; this.noteOk = null; }
       } catch { if (this.file === path && this.current(context)) this.fileError = "无法预览这个文件（二进制、体积过大或无法读取）"; }
       finally { cx.notify(); }
     });
+  }
+
+  save(cx) {
+    if (!this.file || !this.code || this.readonly || this.busy) return;
+    const text = this.code.value(), original = this.original;
+    if (text === original) { this.dirty = false; return cx.notify(); }
+    const context = this.context, root = this.root, on = this.on, path = this.file, key = this.draftKey();
+    this.busy = true; this.note = null; this.noteOk = null;
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        await writeTextFile(under(root, path), text, original);
+        if (this.file !== path || !this.current(context)) return;
+        this.original = text; this.dirty = false; this.drafts.delete(key);
+        this.note = "已保存"; this.noteOk = true;
+      } catch (e) {
+        if (this.file === path && this.current(context)) { this.note = `保存失败：${e?.message ?? e}`; this.noteOk = false; }
+      } finally { this.busy = false; cx.notify(); }
+    });
+  }
+
+  revert(cx) {
+    if (!this.code || this.readonly || this.busy) return;
+    this.code.set_value(this.original);
+    this.draft = this.original; this.dirty = false;
+    this.drafts.delete(this.draftKey());
+    this.note = null; this.noteOk = null;
+    cx.notify();
   }
 
   rows(prefix, depth, out, t) {
@@ -257,6 +348,7 @@ export default class Files extends View {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openMenu(path, entry.dir); })
         .child(entry.dir ? svg(`mods/files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
@@ -266,6 +358,16 @@ export default class Files extends View {
     return out;
   }
 
+  fileButton(id, label, primary, disabled, t, onClick) {
+    return div().id(id).h(22).px(8).flex().items_center().rounded(6).border_1()
+      .border_color(primary && !disabled ? t.solid : t.border)
+      .bg(primary && !disabled ? t.solid : t.raised)
+      .text_color(primary && !disabled ? t.solid_foreground : disabled ? t.dim : t.foreground)
+      .text_size(11).when(!disabled, (e) => e.cursor_pointer().hover((s) => s.opacity(0.86)))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { if (!disabled) onClick(cx); }).child(label);
+  }
+
   render(cx) {
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
@@ -273,14 +375,24 @@ export default class Files extends View {
     const font = this.code ? settings() : null;
     const bare = props()?.bare === true;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .track_focus(this.handle)
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
         .when(bare, el => el.text_size(12.5))
         .when(!bare, el => el.border_b(1).border_color(t.border))
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
         .child((bare ? div().font_medium() : div().font_semibold()).child("文件"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? "")))
-      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? ""))
+        .when(Boolean(this.file && this.code), el => el.child(h_flex().gap(6).items_center()
+          .when(this.dirty, (x) => x.child(div().text_size(10.5).text_color(t.working).child("未保存")))
+          .when(this.dirty && !this.readonly, (x) => x.child(this.fileButton("files-revert", "还原", false, false, t, (cx) => this.revert(cx))))
+          .when(!this.readonly, (x) => x.child(this.fileButton("files-save", this.busy ? "保存中…" : "保存", true, !this.dirty || this.busy, t, (cx) => this.save(cx))))
+          .when(this.readonly, (x) => x.child(div().text_size(10.5).text_color(t.dim).child("只读"))))))
+      .when(Boolean(this.file && this.note), el => el.child(div().px(12).py(4).flex_none().text_size(11)
+        .text_color(this.noteOk === true ? t.ansi2 : this.noteOk === null ? t.dim : t.ansi1).child(this.note)))
+      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6)
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openMenu(null, true); })
+        .children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "正在加载文件…" : this.root ? "没有文件" : "没有目录"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("文件列表每个目录最多 500 项，总计最多 5,000 项")))))
       .when(Boolean(this.file), el => el.child(this.code
