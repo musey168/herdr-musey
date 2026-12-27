@@ -14,6 +14,7 @@ import {
   osascriptArgs,
   parseQueue,
   pruneItems,
+  settleSys,
   shellQuote,
   timeoutOf,
 } from "./notify.js";
@@ -83,6 +84,12 @@ test("队列：去重、封顶、过期清理、点掉、标记已发系统通�
   assert.deepEqual(pruneItems([make("old", 10), make("new", 30)], 20).map((item) => item.id), ["new"]);
   assert.deepEqual(dismissItem([make("a", 1), make("b", 2)], "a").map((item) => item.id), ["b"]);
   assert.equal(markSys([make("a", 1)], "a")[0].sys, true);
+  assert.deepEqual(settleSys([{ id: "a", expires: 1, sysPending: true }], "a", true), [
+    { id: "a", expires: 1, sys: true, sysPending: false },
+  ]);
+  assert.deepEqual(settleSys([{ id: "a", expires: 1, sysPending: true }], "a", false), [
+    { id: "a", expires: 1, sys: false, sysPending: false },
+  ]);
 });
 
 test("parseQueue 只吃合法的队列，坏数据当成空", () => {

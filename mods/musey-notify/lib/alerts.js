@@ -1,4 +1,4 @@
-// Better Alerts 切片：Herdr 自己发的「needs you」通知没有正文；
+// Better Alerts 切片：Herdr 自己发的「needs you」通知正文只有 space / tab 名；
 // 读 agent 的终端屏幕，把它正在问的那句话补进通知 body。
 // 抄自 munza/herdr-mods 的 better-alerts/words.js（Apache-2.0，见 SOURCE.md）；不依赖 herdr。
 
