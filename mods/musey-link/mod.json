@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "终端文件链接",
+  "link_handlers": [{ "kind": "file", "pattern": "." }]
+}

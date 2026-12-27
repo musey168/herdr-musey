@@ -20,6 +20,11 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | `mods/musey-archive/` | 会话归档：记录目录、命令和会话 id，关掉终端，之后恢复并 resume |
 | `mods/musey-hooks/` | Codex hooks 事件：消费 `data/musey-hooks/events.jsonl`，发通知、更新 `hooks.*` 共享状态，并在 `SessionEnd` 时自动归档会话 |
 | `mods/musey-auto-title/` | 终端标签自动改名；Go 源码在 `vendor/herdr-auto-title/`，安装时现编 |
+| `mods/musey-quick/` | 快速加待办：命令面板 / `cmd-alt-n` 打开的浮层，一行自然语言写进待办 |
+| `mods/musey-badge/` | Dock 角标：需要你处理的 agent 数（blocked 优先，其次 done） |
+| `mods/musey-terminal-menu/` | 终端右键菜单：官方菜单 +「发给 Codex 会话…」「新建待办」 |
+| `mods/musey-codex-send/` | 「发给 Codex 会话…」对话框：最近会话列表，`codex queue` 发过去 |
+| `mods/musey-link/` | 终端文件链接 handler：Ctrl/Cmd 点文件路径用系统默认程序打开 |
 | `mods/musey-quiet/` | 窗格标题和通知条的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
 | `mcp/musey/` | MCP server（stdio）：5 个只读工具 + 4 个受控动作工具（发话、归档/恢复、添加待办） |
@@ -38,6 +43,23 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | `cmd-shift-c` | 会话 |
 | `cmd-shift-a` | 定时任务 |
 | `cmd-shift-t` | 待办 |
+| `cmd-alt-n` | 快速加待办浮层（全局，来自 `musey-quick/keys.json`） |
+
+## 全局入口与终端动作
+
+- 命令面板（`cmd-shift-p`）能搜到：打开文件 / 变更 / 监控 / Codex 会话 / 定时任务 / 待办，以及「新建待办」。
+  面板项用 `layout.select` 切到 `panel-body` 对应子项（和上面的面板快捷键一致），「新建待办」用
+  `mod.open musey-quick` 开浮层。
+- 快速加待办：`cmd-alt-n` 或命令面板「新建待办」打开浮层，写 `明天 15:00 交报告 #工作 @客户 !高` 回车即可。
+  它写的是和待办面板同一个 `data/musey-todo/tasks.json`，写完会 bump `shared("musey-todo.rev")`，
+  已打开的待办面板跟着重读。
+- Dock 角标（macOS）：`musey-badge` 在布局 `floating` 常驻，只在数量变化时调 `setBadge`：有 blocked 显示
+  blocked 数，否则显示 done 数（你没看的时候跑完的），都没有就清空。
+- 终端右键菜单（布局 root 的 `terminal_menu`）：保留官方菜单的重命名 / 拆分 / 放大 / 右键路由 / 退回 / 关闭，
+  另加「发给 Codex 会话…」（最近会话列表，`codex queue` 发过去）和「新建待办」（带进快速加待办浮层）。
+  文字取终端选中内容（`focused().selection` + `terminalRows`）；没选区时「发给 Codex 会话…」取屏幕最后 60 行。
+- 终端里的文件路径 Ctrl/Cmd 点击（布局 root 的 `link_handlers: ["musey-link"]`）：用系统默认程序打开
+  （macOS `open` / Linux `xdg-open` / Windows `start`）；远端或解析不出的路径返回 `pass`，交回 Herdr 默认。
 
 监控只读这台 Mac 的本地数据（10 秒一次），阿里云 Token Plan 的配额和用量走本机 `bl` 登录态
 （5 分钟一次；没登录会提示 `bl auth login --oauth --config token-plan`），储存空间构成 15 分钟一次；

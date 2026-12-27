@@ -57,6 +57,7 @@ export default class Todo extends View {
     this.threadId = null; // 选中的会话
     this.queueBusy = false; // 正在向已有会话发话
     this.saving = Promise.resolve();
+    this.rev = shared("musey-todo.rev"); // 快速加待办写盘后 bump，这里据此重读
     this.quick = InputState.new({ placeholder: "添加待办：明天 15:00 交报告 #工作 !高" });
     this.quick.on("change", (_e, cx) => cx.notify());
     this.quick.on("submit", (_e, cx) => this.add(cx));
@@ -308,10 +309,26 @@ export default class Todo extends View {
   }
 
   // ---- 画面 ----
-  render() {
+  render(cx) {
     const t = theme();
     if (this.store === null) return this.shell(t, div().p(14).text_color(t.dim).child("加载中…"));
+    this.syncExternal(cx);
     return this.shell(t, this.open ? this.detail(t) : this.body(t));
+  }
+
+  // 快速加待办（musey-quick）直接写同一个 tasks.json：它写完后 bump shared("musey-todo.rev")，
+  // 这里跟着重读一次，免得内存里的旧 store 压过新加的那条。
+  syncExternal(cx) {
+    const rev = shared("musey-todo.rev");
+    if (rev === undefined || rev === this.rev) return;
+    this.rev = rev;
+    cx.spawn(async (cx) => {
+      await this.saving.catch(() => {});
+      try { this.raw = await readTextFile(FILE()); } catch { this.raw = null; }
+      this.store = normalizeStore(this.raw);
+      this.undo = null;
+      cx.notify();
+    });
   }
 
   shell(t, body) {

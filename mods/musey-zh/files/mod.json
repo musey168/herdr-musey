@@ -1,1 +1,14 @@
-{"place": "none", "title": "文件", "cloned_from": {"mod": "files", "app_version": "0.1.21"}}
+{
+  "place": "none",
+  "title": "文件",
+  "cloned_from": { "mod": "files", "app_version": "0.1.21" },
+  "palette": [
+    {
+      "title": "打开文件",
+      "command": "layout.select",
+      "args": { "stack": "panel-body", "child": "files" },
+      "words": "files 文件 目录 面板",
+      "group": "Musey"
+    }
+  ]
+}
