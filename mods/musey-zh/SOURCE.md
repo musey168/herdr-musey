@@ -50,6 +50,7 @@ Herdr.app 内置官方 mod 的中文克隆。每个克隆只改用户可见文�
 - 技术术语保留英文：agent、worktree、branch、prompt、PR、issue、session、space、tab、pane、repo、commit、diff、token、provider。
 - 日期/时间格式：`toLocaleDateString("en-US")` → `zh-CN`（只出现在 `win98`，本次未克隆）。
 - `mod.json`：标题改成中文，并加 `cloned_from` 记录来源官方 mod 与 app 版本。
+- `files` / `changes` 的 `mod.json` 加 `palette` 条目（命令面板「打开文件」「打开变更」），只是入口，不动逻辑。
 - 跨 mod 引用：克隆内部的 `openOverlay({ mod: ... })`、`run("mod.open", { name: ... })` 与图标路径 `mods/<id>/...` 全部改指本克隆的 id（`musey-zh-<id>`），克隆之间不依赖官方目录。
 - 逻辑、事件名、命令名、localStorage 键、共享键、面板 id 一律没动。
 

@@ -1,1 +1,14 @@
-{"place": "none", "title": "变更", "cloned_from": {"mod": "changes", "app_version": "0.1.21"}}
+{
+  "place": "none",
+  "title": "变更",
+  "cloned_from": { "mod": "changes", "app_version": "0.1.21" },
+  "palette": [
+    {
+      "title": "打开变更",
+      "command": "layout.select",
+      "args": { "stack": "panel-body", "child": "changes" },
+      "words": "changes 变更 diff 面板",
+      "group": "Musey"
+    }
+  ]
+}
