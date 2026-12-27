@@ -6,7 +6,7 @@
 
 | 仓库路径 | 还原到 | 说明 |
 | --- | --- | --- |
-| `config.toml.tmpl` | `~/.codex/config.toml` | 全局配置模板，`{{CODEX_HOME}}` 渲染成本机路径 |
+| `config.toml.tmpl` | `~/.codex/config.toml` | 全局配置模板（含 `[mcp_servers.musey]` / `[mcp_servers.musey-context]`、`tui.status_line_provider`），`{{CODEX_HOME}}` 渲染成本机路径 |
 | `AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | 全局规则，`{{HOME}}` 渲染成本机 home |
 | `hooks.json.tmpl` | `~/.codex/hooks.json` | 14 个事件的 hook：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest |
 | `hooks/session-start-context.js` | `~/.codex/scripts/session-start-context.js` | 开工时读项目现状文件 |
