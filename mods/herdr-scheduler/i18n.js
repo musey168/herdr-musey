@@ -94,6 +94,11 @@ const KO = {
   "the agent asks whether to trust its folder: trust it once by hand, or give the run a cwd it trusts": "에이전트가 폴더를 신뢰할지 묻고 있습니다: 그 폴더에서 한 번 직접 신뢰하거나, 이미 신뢰하는 폴더를 cwd로 지정하세요",
   "poll must return an array of items": "poll은 항목 배열을 돌려줘야 합니다",
   "every item poll returns needs a key": "poll이 돌려주는 모든 항목에는 key가 필요합니다",
+  "thread id must be a UUID": "세션 ID는 UUID여야 합니다", "message must be text": "메시지는 텍스트여야 합니다",
+  "message is empty": "메시지가 비어 있습니다", "prompt is empty": "prompt가 비어 있습니다",
+  "cwd must be a string": "cwd는 문자열이어야 합니다", "timeout must be a positive number of milliseconds": "timeout은 양의 밀리초여야 합니다",
+  "codex command not found": "codex 명령을 찾을 수 없습니다",
+  "codex exec returned no final message": "codex exec가 최종 메시지를 반환하지 않았습니다",
 };
 
 // Messages with a value inside, which can't be keys: English pattern, then the text ($1 is the value).
@@ -108,6 +113,11 @@ const KO_PATTERNS = [
   [/^every (\d+)m$/, "$1분마다"], [/^every (\d+)h$/, "$1시간마다"], [/^every (\d+)d$/, "$1일마다"],
   [/^daily (\d\d:\d\d)$/, "매일 $1"], [/^weekdays (\d\d:\d\d)$/, "평일 $1"],
   [/^timed out after (.*)$/, "시간 초과: $1"],
+  [/^message is too long \(max (\d+) chars\)$/, "메시지가 너무 깁니다 (최대 $1자)"],
+  [/^queued to (.*)$/, "대기열에 추가됨: $1"],
+  [/^codex queue failed: (.*)$/s, "codex queue 실패: $1"],
+  [/^codex exec failed: (.*)$/s, "codex exec 실패: $1"],
+  [/^codex exec returned no final message: (.*)$/s, "codex exec가 최종 메시지를 반환하지 않았습니다: $1"],
 ];
 const KO_DAYS = { Sun: "일", Mon: "월", Tue: "화", Wed: "수", Thu: "목", Fri: "금", Sat: "토" };
 
@@ -193,6 +203,11 @@ const ZH = {
   "the agent asks whether to trust its folder: trust it once by hand, or give the run a cwd it trusts": "agent 在问要不要信任这个文件夹：手动信任一次，或者换一个它已经信任的 cwd",
   "poll must return an array of items": "poll 必须返回一个条目数组",
   "every item poll returns needs a key": "poll 返回的每个条目都要有 key",
+  "thread id must be a UUID": "会话 ID 必须是 UUID", "message must be text": "消息必须是文本",
+  "message is empty": "消息不能为空", "prompt is empty": "prompt 不能为空",
+  "cwd must be a string": "cwd 必须是路径字符串", "timeout must be a positive number of milliseconds": "timeout 必须是正的毫秒数",
+  "codex command not found": "找不到 codex 命令",
+  "codex exec returned no final message": "codex exec 没有返回最终消息",
 };
 
 const ZH_PATTERNS = [
@@ -205,6 +220,11 @@ const ZH_PATTERNS = [
   [/^every (\d+)m$/, "每 $1 分钟"], [/^every (\d+)h$/, "每 $1 小时"], [/^every (\d+)d$/, "每 $1 天"],
   [/^daily (\d\d:\d\d)$/, "每天 $1"], [/^weekdays (\d\d:\d\d)$/, "工作日 $1"],
   [/^timed out after (.*)$/, "已超时：$1"],
+  [/^message is too long \(max (\d+) chars\)$/, "消息太长（最多 $1 字）"],
+  [/^queued to (.*)$/, "已排队到 $1"],
+  [/^codex queue failed: (.*)$/s, "codex queue 失败：$1"],
+  [/^codex exec failed: (.*)$/s, "codex exec 失败：$1"],
+  [/^codex exec returned no final message: (.*)$/s, "codex exec 没有返回最终消息：$1"],
 ];
 const ZH_DAYS = { Sun: "日", Mon: "一", Tue: "二", Wed: "三", Thu: "四", Fri: "五", Sat: "六" };
 const DAY_LABEL = { ko: (d) => KO_DAYS[d], zh: (d) => `周${ZH_DAYS[d]}` };

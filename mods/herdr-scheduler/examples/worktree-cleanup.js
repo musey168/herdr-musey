@@ -28,6 +28,11 @@ export default {
   // What there is now. Called with ctx, never with Herdr itself:
   //   ctx.exec(cmd, args, { cwd, timeout })  runs a program: { code, stdout, stderr }. It is stopped
   //     after `timeout` ms, 30000 unless given (at most 600000): give more to a slow download.
+  //   ctx.codexQueue(threadId, text)  queues a message for an existing Codex session (a thread
+  //     UUID); the history row reads handled with "queued to <short id>".
+  //   ctx.codexExec(prompt, { cwd, timeout })  runs `codex exec` once without a tab:
+  //     { code, text, tokens? }. `timeout` is ms, 120000 unless given (at most 600000); the history
+  //     row reads handled with a summary of the reply, and a failed run throws.
   //   ctx.spaces(), ctx.panes(), ctx.terminals()  Herdr's live spaces, panes and terminals
   //   ctx.home  your home folder
   //   ctx.state.get(key), ctx.state.set(key, value)  this schedule's own store (undefined removes a key)
