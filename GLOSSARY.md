@@ -21,7 +21,7 @@ _Avoid_: 核心代码、主体
 _Avoid_: 侧栏（那是左栏）
 
 **当前排除项**:
-只以 herdr 插件形态（`herdr-plugin.toml` + 二进制）发布、本机装不了的项目；以及 captain 明确不要的功能
+只以 herdr 插件形态（`herdr-plugin.toml` + 二进制）发布、本机装不了的项目；以及 Musey 明确不要的功能
 （例：空间分组 space-folders）。
 _Avoid_: 否决项、黑名单（这两个说法已经和当前口径不一致）
 

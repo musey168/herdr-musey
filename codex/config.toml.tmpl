@@ -1,6 +1,8 @@
 # Codex 全局配置模板（脱敏版）。
 # codex/install.sh 会渲染 {{CODEX_HOME}} / {{HOME}} 后写到 ~/.codex/config.toml。
 # 密钥不入库：先在 shell 里 export BAILIAN_API_KEY，Codex 通过 env_key 读取。
+# 本机现状：~/.codex/config.toml 直接写 experimental_bearer_token（没设 BAILIAN_API_KEY）；
+# 单跑 codex/install.sh 会改成 env_key，还原前先 export BAILIAN_API_KEY。
 
 sandbox_mode = "danger-full-access"
 approval_policy = "never"
@@ -62,7 +64,7 @@ enabled = false
 enabled = false
 url = "http://127.0.0.1:9/mcp"
 
-# musey 只读 MCP server（stdio，5 个只读 + 4 个受控动作工具）；由根目录 install.sh 安装到 ~/.config/herdr-app/mcp/musey。
+# musey MCP server（stdio，5 个只读 + 4 个受控动作工具）；由根目录 install.sh 安装到 ~/.config/herdr-app/mcp/musey。
 [mcp_servers.musey]
 command = "python3"
 args = ["-u", "{{HOME}}/.config/herdr-app/mcp/musey/server.py"]

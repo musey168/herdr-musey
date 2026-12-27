@@ -3,9 +3,10 @@
 // 行内「发话」调官方 codex queue 排队消息（不带 --resume / --no-daemon，不写 sqlite）。
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { agents, appHome, checking, exec, home, knownAgents, layout, panes, run, theme, watchFolder, window, writeTextFile } from "herdr";
+import { agents, appHome, checking, exec, home, knownAgents, layout, panes, run, shared, theme, watchFolder, window, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { parseQueueResult, queueArgs, targetPlan } from "./lib/message.js";
+import { planLine } from "./lib/plan.js";
 
 const MOD = "musey-codex";
 const TICK_MS = 2000;
@@ -488,12 +489,16 @@ export default class CodexSessions extends View {
     const data = this.data[this.dataKey()];
     const threads = this.visibleThreads();
     const now = Date.now();
+    const rawPlans = shared("hooks.plans");
+    const latestPlan = shared("hooks.plan");
+    const sourcePlans = Array.isArray(rawPlans) && rawPlans.length > 0 ? rawPlans : (latestPlan ? [latestPlan] : []);
+    const plans = sourcePlans.map(planLine).filter(Boolean);
     return v_flex().id("musey-codex").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background)
       .border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .child(this.header(t))
       .child(this.searchRow(t))
       .when(Boolean(this.msgTarget), (el) => el.child(this.composer(t)))
-      .child(this.list(t, data, threads, now))
+      .child(this.list(t, data, threads, now, plans))
       .child(this.footer(t, data, threads));
   }
 
@@ -517,13 +522,13 @@ export default class CodexSessions extends View {
       .child(this.textButton("cx-refresh", "刷新", t, (cx) => this.manualRefresh(cx)));
   }
 
-  list(t, data, threads, now) {
+  list(t, data, threads, now, plans) {
     const loading = data === null;
     return div().id("cx-list").flex_1().min_h(0).mt(4).overflow_y_scrollbar()
       .when(Boolean(this.error), (el) => el.child(div().px(14).pb(6).text_size(11.5).text_color(t.ansi3).child(this.error)))
       .when(loading, (el) => el.child(div().p(16).text_size(12).text_color(t.muted).child("正在读取 Codex 会话…")))
       .when(!loading && threads.length === 0, (el) => el.child(this.empty(t)))
-      .when(!loading && threads.length > 0, (el) => el.children(threads.map((thread) => this.row(thread, t, now))));
+      .when(!loading && threads.length > 0, (el) => el.children(threads.map((thread) => this.row(thread, t, now, plans))));
   }
 
   empty(t) {
@@ -533,7 +538,8 @@ export default class CodexSessions extends View {
     return div().p(16).text_size(12).text_color(t.muted).child("没有 Codex 会话。");
   }
 
-  row(thread, t, now) {
+  row(thread, t, now, plans) {
+    const plan = Array.isArray(plans) ? plans.find((item) => item.sessionId === thread.id) : null;
     const state = this.threadState(thread);
     const dot = state === "working" ? t.working : state === "blocked" ? t.blocked : state === "done" ? t.done : state === "idle" ? t.idle : null;
     const ctx = thread.context;
@@ -556,7 +562,9 @@ export default class CodexSessions extends View {
           .when(pct !== null, (el) => el.child(div().flex_none().text_size(10.5).text_color(pctTone).child(`${pct}%`))))
         .child(h_flex().gap(6).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(t.dim).child(detail))
-          .child(div().flex_none().text_size(10.5).text_color(t.dim).child(ago(thread.updatedAt, now)))))
+          .child(div().flex_none().text_size(10.5).text_color(t.dim).child(ago(thread.updatedAt, now))))
+        .when(Boolean(plan), (el) =>
+          el.child(div().min_w(0).truncate().text_size(10.5).text_color(t.working).tooltip(plan.detail).child(plan.text))))
       .child(h_flex().id(`cx-msg-${thread.id}`).h(22).px(6).flex_none().items_center().rounded(6).text_size(10.5).cursor_pointer()
         .text_color(t.muted).hover((s) => s.bg(t.selected).text_color(t.foreground))
         .when(this.msgTarget?.id === thread.id, (el) => el.bg(t.selected).text_color(t.foreground))
