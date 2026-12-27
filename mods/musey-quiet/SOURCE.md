@@ -3,7 +3,7 @@
 - **上游仓库**：https://github.com/Ally1212/herdr-quiet-focus
 - **上游 commit**：`2ac62a08d6dcd8ae5fbf7a280071f50e15b2d46f`（2026-11-24）
 - **许可**：Apache-2.0（见本目录 `LICENSE`）
-- **抄取路径**：上游 `pinwheel/mods/`（本仓库只用 `ziheng-pinwheel-pane` 和 `ziheng-pinwheel-toast`）
+- **抄取路径**：上游 `pinwheel/mods/`（本仓库只用 `ziheng-pinwheel-pane`）
 - **作者**：ziheng（上游 pinwheel 套件作者）
 
 ## 只抄了 pinwheel/，没抄上游根目录的 mods/
@@ -23,10 +23,11 @@ musey-layout 任务，本套件只用 mod。
 | 本目录 mod | 克隆自官方 mod | 克隆时的官方版本 | 备注 |
 | --- | --- | --- | --- |
 | `ziheng-pinwheel-pane` | `pane` | 0.1.13 | 面板头，`musey` 布局的窗格标题 |
-| `ziheng-pinwheel-toast` | `toast` | 0.1.15 | 通知条，`musey` 布局的 `toast` 槽位 |
 
 上游 `pinwheel/mods/` 里的 `ziheng-pinwheel-chrome`、`ziheng-pinwheel-spaces`、
-`ziheng-pinwheel-tabs`、`ziheng-pinwheel-tasks` 当前布局没有引用，已从本仓库移除。
+`ziheng-pinwheel-tabs`、`ziheng-pinwheel-tasks` 当前布局没有引用，已从本仓库移除；
+`ziheng-pinwheel-toast`（克隆自官方 `toast` 0.1.15）也已移除：`musey` 布局的 `toast`
+槽位改由 `mods/musey-notify` 接管（右上角队列 + macOS 系统通知）。
 
 **本机官方 mod 版本是 0.1.21，克隆落后 8 个版本（0.1.13 → 0.1.21）。**
 以后 rebase 时按上表逐个 mod 对官方 0.1.21 的 diff 过一遍。
