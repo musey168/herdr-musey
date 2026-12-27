@@ -93,6 +93,13 @@ export default class SheetSide extends View {
     if (this.spaces.activeAt >= 0) this.scroll.scroll_to_item(this.spaces.activeAt);
   }
 
+  // 「空间 2 个需要你」：代理都收进空间树里了，标题行给一个总数。
+  spaceTitle(t) {
+    const blocked = agents().filter((a) => a.status === "blocked").length;
+    return h_flex().gap(6).items_center().child("空间")
+      .when(blocked > 0, (el) => el.child(div().text_color(t.blocked).child(`${blocked} 个需要你`)));
+  }
+
   cancelSpaceDrag(cx) {
     if (this.spaces.pressed === null) return;
     this.spaces.pressed = this.spaces.over = null;
@@ -115,7 +122,7 @@ export default class SheetSide extends View {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
-      .child(this.heading(t, narrow ? "" : "空间").mt(1).mx(narrow ? 0 : 8)
+      .child(this.heading(t, narrow ? "" : this.spaceTitle(t)).mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
         .child(this.button(t, "sheet-new-space", "plus", "新建空间", () => run("space.new"))))
       .child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
