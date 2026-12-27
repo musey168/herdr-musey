@@ -357,7 +357,7 @@ export default class Todo extends View {
 
   addFromMd(text, cx) {
     try {
-      this.mutate((s) => addTask(s, text, Date.now()));
+      this.mutate((s) => addTask(s, text, Date.now()).store);
       cx.notify();
     } catch (e) {
       this.error = String(e?.message ?? e);
@@ -367,7 +367,7 @@ export default class Todo extends View {
 
   addAllFromMd(cx) {
     try {
-      for (const text of suggestions(this.store, this.md.items)) this.mutate((s) => addTask(s, text, Date.now()));
+      for (const text of suggestions(this.store, this.md.items)) this.mutate((s) => addTask(s, text, Date.now()).store);
       cx.notify();
     } catch (e) {
       this.error = String(e?.message ?? e);
