@@ -8,7 +8,7 @@ Herdr.app 内置官方 mod 的中文克隆。每个克隆只改用户可见文�
 
 ## 克隆清单
 
-"克隆 id" 指仓库子目录名。安装时它有两个名字：`musey-zh-<id>`（布局引用）和 `<id>`（覆盖官方 id）。
+“克隆 id”指仓库子目录名。装进 Herdr 时的 mod id 是 `musey-zh-<id>`（布局按这个 id 引用），官方 `<id>` 原样不动。
 
 | 克隆 id | 官方 mod | 官方版本 | 官方 JS 文件数 | 官方 `main.js` SHA256 前 12 位 |
 | --- | --- | --- | --- | --- |
@@ -29,20 +29,18 @@ Herdr.app 内置官方 mod 的中文克隆。每个克隆只改用户可见文�
 | `sheet-tabs` | `sheet-tabs` | 0.1.21 | 2 | `469b9d03ef5e` |
 | `spaces` | `spaces` | 0.1.21 | 1 | `98bd516388ac` |
 | `tabs` | `tabs` | 0.1.21 | 1 | `f080de08bdb1` |
-| `terminals-bar` | `terminals-bar` | 0.1.21 | 1 | `ab9cd5c4a5a4` |
-| `terminals-pane` | `terminals-pane` | 0.1.21 | 1 | `53f3911ea666` |
 | `toast` | `toast` | 0.1.21 | 1 | `4be29bedfe89` |
 | `workspace-chrome` | `workspace-chrome` | 0.1.21 | 1 | `edfb50a6aa78` |
-| `workspace-status` | `workspace-status` | 0.1.21 | 1 | `7468d4377a7d` |
 | `worktree` | `worktree` | 0.1.21 | 1 | `cf148b5dff66` |
 
-合计 23 个克隆，官方 JS 共 31 个文件、约 4000 行。
+合计 20 个克隆，官方 JS 共 25 个文件、约 5800 行。
 
 ## 未克隆
 
 | 官方 mod | 原因 |
 | --- | --- |
-| `win98` | 可选的复古主题：自带字体、音效、图片等二进制资源约 2 MB，不在主界面里，也不是验收清单里的界面。要汉化另起一票。 |
+| `win98` | 可选的复古主题：自带字体、音效、图片等二进制资源约 2 MB，不在主界面里。要汉化另起一票。 |
+| `terminals-bar`、`terminals-pane`、`workspace-status` | 只被官方的 `terminals` 布局使用，`musey` 布局用不到。 |
 
 ## 本地改动
 
@@ -57,27 +55,9 @@ Herdr.app 内置官方 mod 的中文克隆。每个克隆只改用户可见文�
 
 ## 安装
 
-```sh
-sh mods/musey-zh/install.sh                  # 装到 ~/.config/herdr-app
-HERDR_APP_HOME=/tmp/herdr-verify-zh sh mods/musey-zh/install.sh   # 装到独立 home 验证
-```
-
-安装方式有这几条硬规矩（2026-12-19 实测，captain 指令）：
-
-1. **不占用官方 mod 的 id**：`~/.config/herdr-app/mods/<官方 id>/` 一个字节都不动。
-2. **汉化克隆一律用独立 id** `musey-zh-<官方 id>`，由 `layouts/main-zh.json` 接管。
-3. **用 `cp -R` 复制进 app home，不能软链到仓库目录**：Herdr 的 mod 加载器不接受解析到
-   app home 之外的模块，软链过去会报
-   `module './agents.js' resolves outside the application directory`，整个 mod 加载失败。
-4. 装完要重启 Herdr.app 才生效。
-5. 脚本不切布局、不改全局 `keys.json`、不动官方 mod。
-
-## 布局与按键
-
-- `layouts/main-zh.json`：以官方 `main.json` 为底，只把 `content.mod` 换成 `musey-zh-*`，预览图路径同步换。
-  布局里**不带 colors 配色覆盖**，沿用 graphite 默认色板。
-  切这个布局会改共享窗口，需要 captain 点头再切；验证时用独立 home 实例，不要切全局布局。
-- `keys.json`：中文克隆的按键段（`global` 段），按需合并进 `~/.config/herdr-app/keys.json`。
+统一走仓库根目录的 `install.sh`：它按 `musey-zh-<id>` 把每个克隆 `cp -R` 进 app home，
+布局 `layouts/musey.json` 直接引用这些 id，官方 mod 目录一个字节不动。
+不软链到仓库目录：Herdr 的 mod 加载器不接受解析到 app home 之外的模块，软链会整个 mod 加载失败。
 
 ## 重新同步（rebase）
 
