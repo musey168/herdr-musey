@@ -21,7 +21,7 @@ import {
 } from "herdr";
 import { sampleTokenPlan, sampleUsageStats } from "./lib/aliyun.js";
 import { collectDiskBreakdown } from "./lib/disk.js";
-import { formatHookUsage } from "./lib/hook-usage.js";
+import { hookUsageSummary } from "./lib/hook-usage.js";
 import {
   formatBucketLabel,
   formatBytes,
@@ -526,11 +526,56 @@ export default class Monitor extends View {
       .child(div().h(6).rounded(3).bg(tone).w(`${pct.toFixed(1)}%`));
   }
 
+  hookUsageBlock(t, summary) {
+    const parts = [
+      summary.inputTokens > 0 ? `输入 ${formatTokens(summary.inputTokens)}` : null,
+      summary.cachedTokens > 0 ? `缓存 ${formatTokens(summary.cachedTokens)}` : null,
+      summary.outputTokens > 0 ? `输出 ${formatTokens(summary.outputTokens)}` : null,
+      summary.reasoningTokens > 0 ? `思考 ${formatTokens(summary.reasoningTokens)}` : null,
+    ].filter(Boolean);
+    const countText = summary.failed > 0 ? `${summary.requests} 次请求 · 失败 ${summary.failed}` : `${summary.requests} 次请求`;
+    return v_flex()
+      .id("monitor-hook-usage")
+      .gap(4)
+      .p(8)
+      .rounded(6)
+      .bg(t.raised)
+      .border_1()
+      .border_color(t.border)
+      .tooltip("来自本地 Codex hooks（PostModelRequest）的跨会话累计")
+      .child(
+        h_flex()
+          .items_center()
+          .gap(6)
+          .child(div().font_semibold().text_size(12).child("本地用量"))
+          .child(div().flex_1())
+          .when(summary.at > 0, (el) =>
+            el.child(div().text_size(10).text_color(t.dim).child(`最近 ${formatClock(summary.at)}`)),
+          ),
+      )
+      .child(
+        h_flex()
+          .flex_wrap()
+          .items_baseline()
+          .gap(6)
+          .child(div().text_size(18).font_semibold().child(formatTokens(summary.totalTokens)))
+          .child(div().text_size(10.5).text_color(t.dim).child("累计 tokens"))
+          .child(div().flex_1())
+          .child(div().text_size(11.5).text_color(t.foreground).child(countText)),
+      )
+      .when(parts.length > 0, (el) =>
+        el.child(div().text_size(10.5).text_color(t.dim).child(parts.join(" · "))),
+      )
+      .when(summary.model !== null, (el) =>
+        el.child(div().text_size(10.5).text_color(t.dim).child(`最近一次 ${summary.model}`)),
+      );
+  }
+
   codexBlock(t, codex, hookUsage = null) {
     const waiting = codex.updatedAt === 0 && (codex.error === null || codex.error === undefined);
     const selected = codex.selected;
     const sessions = Array.isArray(codex.sessions) ? codex.sessions : [];
-    const hookUsageText = formatHookUsage(hookUsage);
+    const hookSummary = hookUsageSummary(hookUsage);
     const sourceLabel = !selected
       ? null
       : selected.source === "official"
@@ -682,15 +727,7 @@ export default class Monitor extends View {
               ),
           ),
       )
-      .when(hookUsageText !== null, (el) =>
-        el.child(
-          div()
-            .text_size(10.5)
-            .text_color(t.dim)
-            .tooltip("来自本地 Codex hooks（PostModelRequest）的跨会话累计")
-            .child(hookUsageText),
-        ),
-      )
+      .when(hookSummary !== null, (el) => el.child(this.hookUsageBlock(t, hookSummary)))
       .when(sessions.length > 1, (el) =>
         el.child(
           v_flex()
