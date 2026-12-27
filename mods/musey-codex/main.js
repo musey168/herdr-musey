@@ -1,8 +1,10 @@
 // Codex 会话：Herdr 版的 /agents。会话列表走 Codex 官方 app-server 的 thread/list，
 // 已开在 Herdr 标签里的会话带出来源标签状态，点一下跳过去；没开的在新标签里 codex resume。
+// 行内「发话」调官方 codex queue 排队消息（不带 --resume / --no-daemon，不写 sqlite）。
 import { View, div } from "gpui-kit";
-import { h_flex, v_flex, InputState, Input } from "gpui-base";
+import { h_flex, v_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { agents, appHome, checking, exec, home, knownAgents, layout, panes, run, theme, window } from "herdr";
+import { parseQueueResult, queueArgs, targetPlan } from "./lib/message.js";
 
 const MOD = "musey-codex";
 const REFRESH_MS = 8000;
@@ -56,6 +58,12 @@ export default class CodexSessions extends View {
     this.agentRun = null;
     this.search = InputState.new({ placeholder: "搜索标题、目录或模型…" });
     this.search.on("change", (_e, cx) => cx.notify());
+    this.msgTarget = null;
+    this.msgArchivedAtOpen = false;
+    this.msgDraft = TextareaState.new({ placeholder: "给这个会话发一句话…", rows: 3 });
+    this.msgDraft.on("change", (_e, cx) => cx.notify());
+    this.msgBusy = false;
+    this.msgNotice = null;
     if (checking()) return;
     cx.spawn(async (cx) => {
       this.codexBin = await this.resolveCodex();
@@ -177,6 +185,101 @@ export default class CodexSessions extends View {
     });
   }
 
+  liveAgent(thread) {
+    return thread.open ? agents().find((a) => a.address === thread.open.terminal) ?? null : null;
+  }
+
+  threadState(thread) {
+    return this.liveAgent(thread)?.status ?? thread.open?.state ?? null;
+  }
+
+  msgThread() {
+    const target = this.msgTarget;
+    if (!target) return null;
+    const all = [...(this.data.recent?.threads ?? []), ...(this.data.archived?.threads ?? [])];
+    return all.find((thread) => thread.id === target.id) ?? target;
+  }
+
+  msgArchived() {
+    const id = this.msgTarget?.id;
+    if (!id) return false;
+    if ((this.data.recent?.threads ?? []).some((thread) => thread.id === id)) return false;
+    if ((this.data.archived?.threads ?? []).some((thread) => thread.id === id)) return true;
+    return this.msgArchivedAtOpen;
+  }
+
+  openComposer(thread, cx) {
+    if (this.msgBusy) return;
+    if (this.msgTarget?.id !== thread.id) {
+      this.msgTarget = thread;
+      this.msgArchivedAtOpen = this.view === "archived";
+      this.msgDraft.set_value("");
+      this.msgNotice = null;
+    }
+    this.msgDraft.focus();
+    cx.timer.after(120, () => {
+      if (this.msgTarget?.id === thread.id) this.msgDraft.focus();
+    });
+    cx.notify();
+  }
+
+  closeComposer(cx) {
+    if (this.msgBusy) return;
+    this.msgDraft.blur();
+    this.msgTarget = null;
+    this.msgArchivedAtOpen = false;
+    this.msgNotice = null;
+    cx.notify();
+  }
+
+  sendMessage(thread, openAfter, cx) {
+    if (this.msgBusy) return;
+    const state = this.threadState(thread);
+    const plan = targetPlan(thread, state, this.msgArchived());
+    if (!plan.allowed) {
+      this.msgNotice = { ok: false, text: plan.hint };
+      cx.notify();
+      return;
+    }
+    let args;
+    try {
+      args = queueArgs(thread.id, this.msgDraft.value());
+    } catch (e) {
+      this.msgNotice = { ok: false, text: message(e) };
+      cx.notify();
+      return;
+    }
+    const bin = this.agentRun?.[0] ?? this.codexBin ?? "codex";
+    this.msgBusy = true;
+    this.msgNotice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let parsed;
+      try {
+        parsed = parseQueueResult(await exec(bin, args, { cwd: thread.cwd || home(), timeout: 20000 }));
+      } catch (e) {
+        parsed = parseQueueResult(e);
+      }
+      this.msgBusy = false;
+      if (!parsed.ok) {
+        this.msgNotice = { ok: false, text: parsed.error };
+        cx.notify();
+        return;
+      }
+      if (openAfter) this.openThread(thread);
+      this.msgNotice = {
+        ok: true,
+        text: !thread.open
+          ? openAfter ? "已排队并打开会话，打开后执行" : "已排队，打开会话后执行"
+          : state === "working"
+            ? "已排队，当前 turn 结束后执行"
+            : "已排队，目标空闲时开始",
+      };
+      this.msgDraft.set_value("");
+      cx.notify();
+    });
+  }
+
   toggleArchive(thread, cx) {
     const command = this.view === "archived" ? "unarchive" : "archive";
     const bin = this.codexBin ?? "codex";
@@ -217,17 +320,50 @@ export default class CodexSessions extends View {
     return threads;
   }
 
-  textButton(id, label, t, onClick, solid = false) {
-    return h_flex().id(id).h(26).px(9).flex_none().items_center().justify_center().rounded(7).text_size(11.5).cursor_pointer()
+  textButton(id, label, t, onClick, solid = false, enabled = true) {
+    return h_flex().id(id).h(26).px(9).flex_none().items_center().justify_center().rounded(7).text_size(11.5)
+      .when(enabled, (el) => el.cursor_pointer().hover((s) => s.opacity(0.85)))
+      .when(!enabled, (el) => el.opacity(0.45))
       .bg(solid ? t.solid : t.raised).text_color(solid ? t.solid_foreground : t.muted)
-      .border_1().border_color(solid ? t.solid : t.border).hover((s) => s.opacity(0.85))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => onClick(cx)).child(label);
+      .border_1().border_color(solid ? t.solid : t.border)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .when(enabled, (el) => el.on_click((_e, cx) => onClick(cx))).child(label);
   }
 
   input(id, state, t, height = 28) {
     return div().id(id).h(height).px(9).flex().items_center().rounded(7).border_1().border_color(t.input).bg(t.background)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(Input.new(state).h_full().w_full().text_size(12));
+  }
+
+  composer(t) {
+    const thread = this.msgThread();
+    if (!thread) return null;
+    const state = this.threadState(thread);
+    const plan = targetPlan(thread, state, this.msgArchived());
+    const canSend = plan.allowed && !this.msgBusy && this.msgDraft.value().trim().length > 0;
+    const canOpen = plan.canOpen && !this.msgBusy;
+    const parts = [];
+    if (state) parts.push(STATE_WORD[state] ?? state);
+    if (thread.cwd) parts.push(shortCwd(thread.cwd, home()));
+    if (thread.model) parts.push(thread.reasoning ? `${thread.model} ${thread.reasoning}` : thread.model);
+    const notice = this.msgNotice;
+    return v_flex().id("cx-composer").flex_none().mx(8).mb(6).p(10).gap(6).rounded(8).bg(t.raised).border_1().border_color(t.border)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(h_flex().gap(8).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_medium().child(`发话给「${thread.name}」`))
+        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(thread.id)))
+      .child(div().min_w(0).truncate().text_size(10.5).text_color(t.dim).child(parts.join(" · ")))
+      .child(div().text_size(10.5).text_color(plan.allowed ? t.muted : t.ansi3).child(plan.hint))
+      .child(div().id("cx-msg-input").p(8).rounded(7).border_1().border_color(t.input).bg(t.background)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(Textarea.new(this.msgDraft).w_full().text_size(12)))
+      .when(Boolean(notice), (el) => el.child(div().text_size(11).text_color(notice.ok ? t.ansi2 : t.ansi1).child(notice.text)))
+      .child(h_flex().gap(6).items_center()
+        .child(div().flex_1())
+        .when(plan.canOpen, (el) => el.child(this.textButton("cx-msg-open", "排队并打开", t, (cx) => this.sendMessage(thread, true, cx), false, canOpen)))
+        .child(this.textButton("cx-msg-cancel", "取消", t, (cx) => this.closeComposer(cx), false, !this.msgBusy))
+        .child(this.textButton("cx-msg-send", "确认发话", t, (cx) => this.sendMessage(thread, false, cx), true, canSend)));
   }
 
   render() {
@@ -239,6 +375,7 @@ export default class CodexSessions extends View {
       .border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .child(this.header(t))
       .child(this.searchRow(t))
+      .when(Boolean(this.msgTarget), (el) => el.child(this.composer(t)))
       .child(this.list(t, data, threads, now))
       .child(this.footer(t, data, threads));
   }
@@ -284,8 +421,7 @@ export default class CodexSessions extends View {
   }
 
   row(thread, t, now) {
-    const live = thread.open ? agents().find((a) => a.address === thread.open.terminal) : null;
-    const state = live?.status ?? thread.open?.state ?? null;
+    const state = this.threadState(thread);
     const dot = state === "working" ? t.working : state === "blocked" ? t.blocked : state === "done" ? t.done : state === "idle" ? t.idle : null;
     const ctx = thread.context;
     const pct = ctx && typeof ctx.usedPercent === "number" ? ctx.usedPercent : null;
@@ -308,6 +444,12 @@ export default class CodexSessions extends View {
         .child(h_flex().gap(6).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(t.dim).child(detail))
           .child(div().flex_none().text_size(10.5).text_color(t.dim).child(ago(thread.updatedAt, now)))))
+      .child(h_flex().id(`cx-msg-${thread.id}`).h(22).px(6).flex_none().items_center().rounded(6).text_size(10.5).cursor_pointer()
+        .text_color(t.muted).hover((s) => s.bg(t.selected).text_color(t.foreground))
+        .when(this.msgTarget?.id === thread.id, (el) => el.bg(t.selected).text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.openComposer(thread, cx); })
+        .child("发话"))
       .child(h_flex().id(`cx-arch-${thread.id}`).h(22).px(6).flex_none().items_center().rounded(6).text_size(10.5).cursor_pointer()
         .text_color(t.muted).hover((s) => s.bg(t.selected).text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
