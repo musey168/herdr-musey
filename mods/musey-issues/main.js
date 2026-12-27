@@ -257,9 +257,9 @@ export default class Issues extends View {
     if (this.agent) {
       actions = actions.child(this.button(`issue-start-${issue.number}`, "起 agent", t, true, () => this.start(issue)));
     }
-    actions = actions.child(this.button(`issue-copy-${issue.number}`, this.copied === issue.number ? "已复制" : "复制给 agent", t, false, () =>
+    actions = actions.child(this.button(`issue-copy-${issue.number}`, this.copied === issue.number ? "已复制" : "复制给 agent", t, false, (cx) =>
       this.copy(issue, cx)));
-    actions = actions.child(this.button(`issue-open-${issue.number}`, "在 GitHub 打开", t, false, () => {
+    actions = actions.child(this.button(`issue-open-${issue.number}`, "在 GitHub 打开", t, false, (cx) => {
       if (issue.url) cx.open_url(issue.url);
     }));
 

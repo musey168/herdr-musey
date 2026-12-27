@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   QUEUE_KEY,
   addItem,
@@ -147,4 +148,10 @@ test("osascript 兜底参数里引号转义", () => {
   const args = osascriptArgs({ title: 'He said "hi"', body: "a\\b" });
   assert.equal(args[0], "-e");
   assert.equal(args[1], 'display notification "a\\\\b" with title "He said \\"hi\\""');
+});
+
+test("通知卡片点击用事件里的 cx，不捕获 render 时的 cx", () => {
+  const code = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(code, /\.on_click\(\(_e, cx\) => this\.activate\(item, cx\)\)/);
+  assert.doesNotMatch(code, /\.on_click\(\(\) => this\.activate\(item, cx\)\)/);
 });
