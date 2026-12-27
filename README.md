@@ -28,7 +28,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 
 | 路径 | 是什么 |
 | --- | --- |
-| `layouts/musey.json` | 统一布局：左侧收件箱（注意力优先，可切到空间树）、顶部标签栏、右侧面板栈 |
+| `layouts/musey.json` | 统一布局：左侧收件箱（注意力优先，可切到项目树）、顶部标签栏、右侧面板栈 |
 | `mods/musey-monitor/` | 本机监控：CPU、内存、交换、GPU、磁盘、储存空间构成；Codex 当前上下文、Codex 累计用量、Codex 健康；阿里云 Token Plan 的配额和用量统计 |
 | `mods/musey-codex/` | Codex 会话：本机全部 Codex 会话（含没开在 Herdr 里的），常驻 helper 快照，可跳转 / resume / 发话 / 归档，运行中的会话显示当前计划进度 |
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
@@ -79,7 +79,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 ## 收件箱（左侧栏）
 
 左侧栏默认是 T3 Code 那种「注意力优先」的收件箱（`mods/musey-zh/sheet-side/inbox.js`）；
-标题右边的「空间树」切到空间树（`spaces.js` + `tree.js`），在那边点「收件箱」回来。
+标题右边的「项目树」切到项目树（`spaces.js` + `tree.js`），在那边点「收件箱」回来。
 选择记在 localStorage 的 `sidebar.view`（`inbox` / `tree`）。
 
 - 卡片：第一行 space 名 + 状态 / 多久没变，第二行代理标题，第三行分支；右键是标签页菜单。
@@ -89,14 +89,17 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
   跟着列表走；「已归档」（`musey-archive`，点一条恢复）固定在侧栏最底部。
 - 列表顺序同步给 `setAgentOrder`，`agent.next` / `agent.prev` 按它走。
 
-### 空间树
+### 项目树
 
-按 space 排的树，跟着 space 自己的顺序和 worktree 嵌套走：
+按项目（git repo）组织的树：项目 → space（主仓 / worktree）→ agent。
 
-- 一个 space 一行；只有一个 agent 时内联写成 `space 名 · 代理标题`（点一下直接进它的 pane，
-  悬停换成置顶 / 归档，tooltip 看分支和多久没变），多个 agent 才在下面展开成子行。
-- 多个 agent 折叠后，行尾显示 ● 需要你 / ▶ 进行中 / ✓ 已完成 的计数（点一下跳到最紧急的那个）。
-- worktree 缩进挂在主仓的 space 下，行尾显示分支和 ↑↓；一天没动静的 space 整行变淡；
+- 项目行：色块 + 项目名（repo 名），点一下折叠；折叠后行尾显示这个项目里
+  ● 需要你 / ▶ 进行中 / ✓ 已完成 的计数。
+- 项目下面是它的 space：主仓读 branch（如 `main`），worktree 读它自己的 branch，起过名字的读名字；
+  只有一个 agent 时内联写成 `branch · 代理标题`（点一下直接进它的 pane，悬停换成置顶 / 归档，
+  tooltip 看项目名、分支和多久没变），多个 agent 才在下面展开成大一位缩进的子行。
+- 多个 agent 折叠后，行尾显示 ● ▶ ✓ 计数（点一下跳到最紧急的那个）。
+- 不在 git repo 里的 space（如 `~`）列在项目之后；一天没动静的 space 整行变淡；
   置顶区在最上面，「已归档」固定在侧栏最底部；连不上的其他机器不占一行。
 - 列表顺序（含内联的单代理）同样同步给 `setAgentOrder`。
 
