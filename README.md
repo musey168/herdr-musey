@@ -126,6 +126,10 @@ PreModelRequest / PostModelRequest`），把精简后的事件追加到 `~/.conf
 `command` / `path` 等定位字段（`update_plan` 保留完整 plan），不落整段 `tool_input` / `tool_response`；`UserPromptSubmit`
 的 prompt 截到 1000 字。全量 Pre/PostToolUse 会多起 node 进程，这些 hook 都是 `async`，不拖慢主流程。
 
+`git-identity-guard.js` 是 PreToolUse 的同步守卫：命令里同时有 git 提交动作和 `-c user.name/user.email`、`--author`、
+`GIT_AUTHOR_*` / `GIT_COMMITTER_*` 这类临时改身份的东西就 deny（commit message 里只是提到这些词不算）。
+GitHub 按邮箱认作者，写错会多出陌生 contributor。
+
 `mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（终端已聚焦或 Herdr 已提醒时不重复），
 session 状态记录最近 prompt、压缩状态、subagent 和最近工具（工具活动最多每 2 秒写一次 shared，避免频繁重绘），并把 session、
 逐请求 token 用量（含 `PreModelRequest` 配对出的耗时）和 `update_plan` 计划写到 `hooks.sessions` /
