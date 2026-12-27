@@ -14,6 +14,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | --- | --- |
 | `layouts/musey.json` | 统一布局：左侧空间与代理列表、顶部标签栏、右侧面板栈 |
 | `mods/musey-monitor/` | 本机监控：CPU、内存、交换、GPU、磁盘与储存空间构成，Codex 当前上下文，另带阿里云 Token Plan 的配额和用量统计 |
+| `mods/musey-codex/` | Codex 会话：本机全部 Codex 会话（含没开在 Herdr 里的），可跳转 / resume / 归档 |
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
 | `mods/musey-todo/` | 待办：自然语言添加、优先级、标签、子任务、重复、搜索，还能开个 tab 交给 agent 做 |
 | `mods/musey-archive/` | 会话归档：记录目录、命令和会话 id，关掉终端，之后恢复并 resume |
@@ -25,13 +26,14 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 
 ## 面板
 
-顶栏右上角有五个按钮：文件、变更、监控、定时任务、待办。`layout:musey` 段里的快捷键：
+顶栏右上角有六个按钮：文件、变更、监控、会话、定时任务、待办。`layout:musey` 段里的快捷键：
 
 | 键 | 面板 |
 | --- | --- |
 | `cmd-shift-f` | 文件 |
 | `cmd-shift-g` | 变更 |
 | `cmd-shift-h` | 监控 |
+| `cmd-shift-c` | 会话 |
 | `cmd-shift-a` | 定时任务 |
 | `cmd-shift-t` | 待办 |
 
@@ -42,6 +44,11 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 「Codex 上下文」卡看的是当前聚焦的 Codex 标签，读的是当前上下文窗口，不是会话累计：
 优先用 Codex 官方 statusline 的实时快照，没接上的旧会话从 `~/.codex/sessions` 的 rollout 日志里补；
 多开了 Codex 会话时，点卡片里的芯片切到对应标签。
+
+「Codex 会话」面板列的是本机所有 Codex 会话，列表走 Codex 官方的 `codex app-server`
+（`thread/list`），不在 Herdr 里开着的也在。点一条：开着就切过去，没开就新标签里 `codex resume`；
+「已打开」只看现在的标签，「已归档」看 Codex 自己归档掉的；每条的「归档 / 恢复」调 `codex archive`。
+已经开着的会话会标出运行状态和当前上下文占用。
 
 待办存 `~/.config/herdr-app/data/musey-todo/tasks.json`。输入框一行写完：
 `明天 15:00 交报告 #工作 @客户 !高`（也认 今天 / 后天 / 周X / M月D日 / 每天 / 每周 等）。任务可以加子任务和重复；

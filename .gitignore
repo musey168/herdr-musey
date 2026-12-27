@@ -5,3 +5,7 @@ mods/**/jsconfig.json
 # 现编出来的二进制不入库
 vendor/herdr-auto-title/herdr-auto-title
 vendor/herdr-auto-title/herdr-auto-title.exe
+
+# Python 测试/脚本缓存
+__pycache__/
+*.pyc
