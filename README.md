@@ -21,6 +21,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | `mods/musey-auto-title/` | 终端标签自动改名；Go 源码在 `vendor/herdr-auto-title/`，安装时现编 |
 | `mods/musey-quiet/` | 窗格标题和通知条的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
+| `mcp/musey/` | 只读 MCP server：stdio，向 Codex 提供会话、上下文、待办、归档、定时任务 5 个只读工具 |
 | `themes/musey-light.json` | 浅色主题 `musey-light` |
 | `install.sh` | 一键安装 |
 
@@ -75,6 +76,14 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
   会话历史本身不丢（agent 自己存着）。
 - 记录在 `~/.config/herdr-app/shared.json` 的 `musey.archive` 键里。
 
+## MCP（只读）
+
+`mcp/musey/server.py` 是只用 Python 标准库的 stdio MCP server，只读本机数据：
+`sessions_list`、`session_context`、`todo_list`、`archive_list`、`scheduler_list`。
+`install.sh` 会把它装到 `~/.config/herdr-app/mcp/musey/` 并在 Codex 里注册 `musey`；
+`codex/config.toml.tmpl` 里也有同一段 `[mcp_servers.musey]`，重跑 `codex/install.sh` 不会丢。
+工具不返回密钥、token 或完整对话，返回条数有上限，日志只写 stderr；写操作不在这一版范围内。
+
 ## 安装
 
 需要 Herdr.app（带 `hc`）和 `python3`；监控的本地读数用的是 macOS 的命令；有 Go 才会编译 auto-title 的二进制。
@@ -94,6 +103,7 @@ sh install.sh
 4. 有 Go 就把 `vendor/herdr-auto-title` 编译到 `~/.local/bin/herdr-auto-title`。
 5. 在 Codex 里注册 `musey-context` statusline 提供方，并让 `tui.status_line_provider` 指向它；
    `~/.codex/config.toml` 里已经配了别的自定义 provider 时不动，原文件备份在 `musey-backups/` 下。
+6. 把 `mcp/musey/` 装到 `~/.config/herdr-app/mcp/musey/`，并在 Codex 里注册只读 MCP `musey`。
 
 脚本不切布局、不重启 Herdr.app、不动 Herdr 官方 mod，也不改登录服务。装完重启 Herdr.app，然后：
 
