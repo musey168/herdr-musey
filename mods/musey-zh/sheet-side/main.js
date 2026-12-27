@@ -151,7 +151,10 @@ export default class SheetSide extends View {
           cx.notify();
         })
         .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
-        .children(spaceRows));
+        .children(spaceRows))
+      // 固定在侧栏最底（不跟着列表滚）：其他机器、已归档。
+      .when(!narrow && Boolean(this.spaces.bottomRows?.length), el => el.child(
+        v_flex().id("sheet-bottom").flex_none().px(8).children(this.spaces.bottomRows)));
   }
 
   agentList(t, narrow) {
