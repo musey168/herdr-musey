@@ -1,6 +1,6 @@
 # musey-workbench
 
-musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时任务、待办、会话归档、中文界面，以及可一键还原的 Codex 配置。
+musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex 会话、定时任务、待办、审批收件箱、会话归档、中文界面，以及可一键还原的 Codex 配置。
 
 ![musey-workbench 架构图](docs/architecture.svg)
 
@@ -14,9 +14,9 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 
 对应架构图里的 1–5：
 
-1. **读数据** — `musey-monitor` 每 10 秒读本机（CPU / 内存 / GPU / 磁盘）和 Codex 当前上下文；`musey-codex` 读常驻 helper 写的会话快照（`codex app-server` 的 `thread/list`）；`musey-hooks` 消费 `data/musey-hooks/events.jsonl`；`herdr-scheduler` 按 `jobs/*.js` 触发；`musey-todo` 读 `data/musey-todo/tasks.json`。
+1. **读数据** — `musey-monitor` 每 10 秒读本机（CPU / 内存 / GPU / 磁盘 / 储存空间构成），3 秒读 Codex 当前上下文，5 分钟读阿里云 Token Plan 配额与用量，30 分钟跑一次 `codex doctor --json`（Codex 健康）；`musey-codex` 读常驻 helper 写的会话快照（`codex app-server` 的 `thread/list`）；`musey-hooks` 消费 `data/musey-hooks/events.jsonl`；`herdr-scheduler` 按 `jobs/*.js` 触发；`musey-todo` 读 `data/musey-todo/tasks.json`；`musey-approvals` 读 `data/musey-approvals/pending/`。
 2. **派活** — 会话面板 / 待办 / 终端右键菜单用 `codex queue` 把话发到已有会话，或新开 tab 跑 `codex resume`；MCP `musey` 的 `codex_queue` 是同一件事的 agent 入口。
-3. **交结果** — Codex 的 14 个 hook 事件经 `event-bridge.js` 写进 `events.jsonl`，`musey-hooks` 常驻消费 → 写 `hooks.sessions` / `hooks.usage` / `hooks.plan` 共享状态、发通知、`SessionEnd` 自动归档。
+3. **交结果** — Codex 的 14 个 hook 事件经 `event-bridge.js` 写进 `events.jsonl`，`musey-hooks` 常驻消费 → 写 `hooks.sessions` / `hooks.usage` / `hooks.plan` 共享状态、发通知、`SessionEnd` 自动归档；`PermissionRequest` 由 `event-bridge.js` 等审批收件箱的决定再回给 Codex。
 4. **提醒你** — 桌面通知、Dock 角标（blocked 优先，其次 done）、命令面板、`cmd-alt-n` 快速加待办浮层。
 5. **你动一下** — 点一条会话就切过去，确认待办，或在浮层里加一条：都落回同一份数据文件或直接切标签。
 
@@ -29,10 +29,11 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | 路径 | 是什么 |
 | --- | --- |
 | `layouts/musey.json` | 统一布局：左侧空间与代理列表、顶部标签栏、右侧面板栈 |
-| `mods/musey-monitor/` | 本机监控：CPU、内存、交换、GPU、磁盘与储存空间构成，Codex 当前上下文，另带阿里云 Token Plan 的配额和用量统计 |
-| `mods/musey-codex/` | Codex 会话：本机全部 Codex 会话（含没开在 Herdr 里的），可跳转 / resume / 归档 |
+| `mods/musey-monitor/` | 本机监控：CPU、内存、交换、GPU、磁盘、储存空间构成；Codex 当前上下文、Codex 累计用量、Codex 健康；阿里云 Token Plan 的配额和用量统计 |
+| `mods/musey-codex/` | Codex 会话：本机全部 Codex 会话（含没开在 Herdr 里的），常驻 helper 快照，可跳转 / resume / 发话 / 归档，运行中的会话显示当前计划进度 |
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
-| `mods/musey-todo/` | 待办：自然语言添加、优先级、标签、子任务、重复、搜索，还能开个 tab 交给 agent 做 |
+| `mods/musey-todo/` | 待办：你自己的待办清单——自然语言添加、优先级、标签、子任务、重复、搜索，还能开个 tab 交给 agent 做 |
+| `mods/musey-approvals/` | 审批收件箱：Codex 请求确认时在这里点允许 / 拒绝（`PermissionRequest` hook 桥）；YOLO 模式不会触发 |
 | `mods/musey-archive/` | 会话归档：记录目录、命令和会话 id，关掉终端，之后恢复并 resume |
 | `mods/musey-hooks/` | Codex hooks 事件：消费 `data/musey-hooks/events.jsonl`，发通知、更新 `hooks.*` 共享状态，并在 `SessionEnd` 时自动归档会话 |
 | `mods/musey-auto-title/` | 终端标签自动改名；Go 源码在 `vendor/herdr-auto-title/`，安装时现编 |
@@ -50,7 +51,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 
 ## 面板
 
-顶栏右上角有六个按钮：文件、变更、监控、会话、定时任务、待办。`layout:musey` 段里的快捷键：
+顶栏右上角有七个按钮：文件、变更、监控、会话、定时任务、待办、审批。`layout:musey` 段里的快捷键：
 
 | 键 | 面板 |
 | --- | --- |
@@ -60,11 +61,12 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 | `cmd-shift-c` | 会话 |
 | `cmd-shift-a` | 定时任务 |
 | `cmd-shift-t` | 待办 |
+| `cmd-shift-b` | 审批 |
 | `cmd-alt-n` | 快速加待办浮层（全局，来自 `musey-quick/keys.json`） |
 
 ## 全局入口与终端动作
 
-- 命令面板（`cmd-shift-p`）能搜到：打开文件 / 变更 / 监控 / Codex 会话 / 定时任务 / 待办，以及「新建待办」。
+- 命令面板（`cmd-shift-p`）能搜到：打开文件 / 变更 / 监控 / Codex 会话 / 定时任务 / 待办 / 审批收件箱，以及「新建待办」。
   面板项用 `layout.select` 切到 `panel-body` 对应子项（和上面的面板快捷键一致），「新建待办」用
   `mod.open musey-quick` 开浮层。
 - 快速加待办：`cmd-alt-n` 或命令面板「新建待办」打开浮层，写 `明天 15:00 交报告 #工作 @客户 !高` 回车即可。
@@ -78,18 +80,23 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 - 终端里的文件路径 Ctrl/Cmd 点击（布局 root 的 `link_handlers: ["musey-link"]`）：用系统默认程序打开
   （macOS `open` / Linux `xdg-open` / Windows `start`）；远端或解析不出的路径返回 `pass`，交回 Herdr 默认。
 
-监控只读这台 Mac 的本地数据（10 秒一次），阿里云 Token Plan 的配额和用量走本机 `bl` 登录态
-（5 分钟一次；没登录会提示 `bl auth login --oauth --config token-plan`），储存空间构成 15 分钟一次；
-面板不在窗口里时不采样。GPU 功耗要 `sudo -n powermetrics` 读得到才有，没有就只显示占用。
+监控只读这台 Mac 的本地数据（10 秒一次），Codex 上下文 3 秒一次，阿里云 Token Plan 的配额和用量走本机 `bl` 登录态
+（5 分钟一次；没登录会提示 `bl auth login --oauth --config token-plan`），储存空间构成 15 分钟一次，
+Codex 健康（`codex doctor --json`）30 分钟一次；面板不在窗口里时不采样。GPU 功耗要 `sudo -n powermetrics` 读得到才有，没有就只显示占用。
 
 「Codex 上下文」卡看的是当前聚焦的 Codex 标签，读的是当前上下文窗口，不是会话累计：
 优先用 Codex 官方 statusline 的实时快照，没接上的旧会话从 `~/.codex/sessions` 的 rollout 日志里补；
 多开了 Codex 会话时，点卡片里的芯片切到对应标签。
 
+「Codex 累计用量」卡是本机全部 Codex 会话的 token 累计（来自 Codex hooks 的 `PreModelRequest` 事件），
+和上下文占用不是一回事；「Codex 健康」卡是 `codex doctor --json` 的结果，30 分钟缓存一次。
+
 「Codex 会话」面板列的是本机所有 Codex 会话，列表走 Codex 官方的 `codex app-server`
 （`thread/list`），不在 Herdr 里开着的也在。点一条：开着就切过去，没开就新标签里 `codex resume`；
 「已打开」只看现在的标签，「已归档」看 Codex 自己归档掉的；每条的「归档 / 恢复」调 `codex archive`。
-已经开着的会话会标出运行状态和当前上下文占用。
+已经开着的会话会标出运行状态和当前上下文占用；正在用 `update_plan` 的会话下面显示「计划 N/M · 当前步骤」。
+会话列表由常驻 helper 维持一条 `codex app-server` 连接、变化时写快照（`data/musey-codex/threads.json`），
+面板监听快照文件刷新，不再每次 fork 一个 app-server。
 
 待办存 `~/.config/herdr-app/data/musey-todo/tasks.json`。输入框一行写完：
 `明天 15:00 交报告 #工作 @客户 !高`（也认 今天 / 后天 / 周X / M月D日 / 每天 / 每周 等）。任务可以加子任务和重复；
@@ -97,6 +104,16 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、定时�
 用 `codex queue` 把这条待办发到该会话。两条路做完都要你点「确认完成」才算完成。
 
 ![待办](assets/todo.png)
+
+待办面板上面是「Codex 正在做」：自动显示正在跑的 Codex 会话的 `update_plan` 计划（`hooks.plans`，只读、自动刷新，不用你点）；
+下面五个视图标签（今天 / 即将到来 / 全部 / 已完成 / 已归档）筛的是你自己的待办，标签上的数字是各视图条数。
+你的待办存 `~/.config/herdr-app/data/musey-todo/tasks.json`；`mcp__musey__todo_add` 写入后靠 `watchFolder` 自动刷新。
+
+## 审批收件箱
+
+Codex 请求确认（`PermissionRequest`）时，`event-bridge.js` 把请求写进 `~/.config/herdr-app/data/musey-approvals/pending/`，
+右侧「审批」面板列出来，点「允许」或「拒绝」后 hook 把决定回给 Codex；120 秒不点就删掉 pending，退回 Codex 自己的确认框。
+做过的决定记在 `history.jsonl`。当前 Codex 是 YOLO（`approval_policy = never`）时不会产生审批请求，这个面板会一直空着。
 
 定时任务就是 `mods/herdr-scheduler/jobs/` 下的一个 JS 文件，面板上点「新建定时任务」会替你写；
 字段说明看 `mods/herdr-scheduler/examples/`。它跑在 Herdr.app 里，没有常驻服务，Herdr 关掉就不跑；
@@ -124,7 +141,10 @@ PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / Sub
 PreModelRequest / PostModelRequest`），把精简后的事件追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`
 （权限 0600，超过 1 MiB 轮转到 `events.jsonl.1`）。`PreToolUse` / `PostToolUse` 只保留 `tool_name`、`tool_use_id` 和
 `command` / `path` 等定位字段（`update_plan` 保留完整 plan），不落整段 `tool_input` / `tool_response`；`UserPromptSubmit`
-的 prompt 截到 1000 字。全量 Pre/PostToolUse 会多起 node 进程，这些 hook 都是 `async`，不拖慢主流程。
+的 prompt 截到 1000 字。全量 Pre/PostToolUse 会多起 node 进程；除 `PermissionRequest` 外都是 `async`，不拖慢主流程。
+
+`PermissionRequest` 是同步 hook：`event-bridge.js` 把请求写进 `data/musey-approvals/pending/`，等审批收件箱的回复
+（最长 120 秒），拿到 allow / deny 就输出决定，超时就不输出、退回 Codex 自己的确认框；`hooks.json` 里给它的 timeout 是 150 秒。
 
 `git-identity-guard.js` 是 PreToolUse 的同步守卫：命令里同时有 git 提交动作和 `-c user.name/user.email`、`--author`、
 `GIT_AUTHOR_*` / `GIT_COMMITTER_*` 这类临时改身份的东西就 deny（commit message 里只是提到这些词不算）。
@@ -133,9 +153,9 @@ GitHub 按邮箱认作者，写错会多出陌生 contributor。
 `mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（终端已聚焦或 Herdr 已提醒时不重复），
 session 状态记录最近 prompt、压缩状态、subagent 和最近工具（工具活动最多每 2 秒写一次 shared，避免频繁重绘），并把 session、
 逐请求 token 用量（含 `PreModelRequest` 配对出的耗时）和 `update_plan` 计划写到 `hooks.sessions` /
-`hooks.usage` / `hooks.plan`。监控的「Codex 上下文」卡显示「Codex 累计用量」（本机全部会话的 token 累计，来自 Codex hooks）；
-归档恢复 Codex 会话时优先用 `hooks.sessions` 里的 session id（找不到再退回屏幕抓取）；待办面板显示「Codex 当前计划」，
-可以一键导入为待办。改过 `hooks.json` 要在 Codex 的 `/hooks` 里重新信任。
+`hooks.usage` / `hooks.plan` / `hooks.plans`（按会话各存一份）。监控的「Codex 上下文」卡显示「Codex 累计用量」（本机全部会话的 token 累计，来自 Codex hooks）；
+归档恢复 Codex 会话时优先用 `hooks.sessions` 里的 session id（找不到再退回屏幕抓取）；Codex 会话面板在对应会话下面
+显示当前计划进度（`计划 N/M · 当前步骤`，来自 `update_plan`）。改过 `hooks.json` 要在 Codex 的 `/hooks` 里重新信任。
 
 收到 `SessionEnd` 且 `session_id` 是合法 UUID 时，`mods/musey-hooks` 会自动执行 `codex archive <session_id>`
 （每个 session 只归档一次，失败只记日志、不重试）。默认开启；在
@@ -184,10 +204,11 @@ sh install.sh
    同名旧目录挪到 `~/.config/herdr-app/musey-backups/<id>.bak`，每个 mod 只留一份旧版。
 2. 布局写到 `~/.config/herdr-app/layouts/musey.json`，浅色主题写到 `~/.config/herdr-app/themes/musey-light.json`。
 3. 键位合并进 `~/.config/herdr-app/keys.json`：仓库的 `layout:musey` 段直接覆盖，其余只补缺的。
-4. 有 Go 就把 `vendor/herdr-auto-title` 编译到 `~/.local/bin/herdr-auto-title`。
-5. 在 Codex 里注册 `musey-context` statusline 提供方，并让 `tui.status_line_provider` 指向它；
+4. herdr-core 模板复制到 `~/.config/herdr-core/templates/`（`hc run <模板名>` 用）。
+5. 有 Go 就把 `vendor/herdr-auto-title` 编译到 `~/.local/bin/herdr-auto-title`。
+6. 在 Codex 里注册 `musey-context` statusline 提供方，并让 `tui.status_line_provider` 指向它；
    `~/.codex/config.toml` 里已经配了别的自定义 provider 时不动，原文件备份在 `musey-backups/` 下。
-6. 把 `mcp/musey/` 装到 `~/.config/herdr-app/mcp/musey/`，并在 Codex 里注册 MCP `musey`。
+7. 把 `mcp/musey/` 装到 `~/.config/herdr-app/mcp/musey/`，并在 Codex 里注册 MCP `musey`。
 
 脚本不切布局、不重启 Herdr.app、不动 Herdr 官方 mod，也不改登录服务。装完重启 Herdr.app，然后：
 

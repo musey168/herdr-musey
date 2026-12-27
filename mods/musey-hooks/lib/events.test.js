@@ -119,10 +119,28 @@ test("PostToolUse(update_plan) 写 hooks.plan", () => {
     ],
     at: 50,
   });
+  assert.equal(state.plans.length, 1);
+  assert.equal(state.plans[0].session_id, "s1");
   assert.equal(state.sessions.length, 1);
   assert.equal(state.sessions[0].last_tool, "update_plan");
   assert.equal(state.sessions[0].tool_calls, 1);
   assert.equal(state.usage.requests, 0);
+});
+
+test("plans 按会话留在 hooks.plans，SessionEnd 清掉该会话", () => {
+  const planEvent = (session, at, step) => ({
+    event: "PostToolUse",
+    ts: at,
+    session_id: session,
+    payload: { tool_name: "update_plan", tool_input: { plan: [{ step, status: "in_progress" }] } },
+  });
+  const first = applyEvents(emptyState(), [planEvent("a", 100, "A1"), planEvent("b", 200, "B1")]);
+  assert.deepEqual(first.state.plans.map((p) => p.session_id), ["b", "a"]);
+  assert.equal(first.state.plan.session_id, "b");
+
+  const ended = applyEvents(first.state, [{ event: "SessionEnd", ts: 300, session_id: "b" }]);
+  assert.deepEqual(ended.state.plans.map((p) => p.session_id), ["a"]);
+  assert.equal(ended.state.plan, null);
 });
 
 test("UserPromptSubmit 记录最近 prompt、次数和 permission_mode", () => {
@@ -257,11 +275,12 @@ test("PreModelRequest + PostModelRequest 计算请求耗时并清理 pending", (
 });
 
 test("stateFromShared 接住坏数据", () => {
-  const state = stateFromShared("oops", { total_tokens: 9 }, []);
+  const state = stateFromShared("oops", { total_tokens: 9 }, [], "oops");
   assert.deepEqual(state.sessions, []);
   assert.equal(state.usage.total_tokens, 9);
   assert.equal(state.usage.requests, 0);
   assert.equal(state.plan, null);
+  assert.deepEqual(state.plans, []);
 });
 
 test("notificationFor: 只有 Stop / PermissionRequest / Interrupt / PostCompact 会通知", () => {
@@ -307,4 +326,24 @@ test("notificationFor: 避开聚焦中 / OSC 7501 已提醒 / 续跑 / 旧事件
   assert.equal(notificationFor(compact, { focused: true, status: "working" }, now), null);
   assert.equal(notificationFor({ ...compact, ts: now - NOTIFY_MAX_AGE_MS - 1 }, null, now), null);
   assert.ok(notificationFor(compact, { focused: false, status: "working" }, now));
+});
+
+test("SessionEnd 清掉同一个会话的计划，别的会话的计划不动", () => {
+  const plan = {
+    session_id: "s1",
+    terminal: "t1",
+    cwd: "/tmp",
+    explanation: null,
+    plan: [{ step: "a", status: "in_progress" }],
+    at: 100,
+  };
+  const base = { ...emptyState(), plan };
+
+  const other = applyEvents(base, [{ event: "SessionEnd", session_id: "s2", ts: 200, payload: { reason: "other" } }]);
+  assert.deepEqual(other.state.plan, plan);
+  assert.equal(other.touched.has("plan"), false);
+
+  const mine = applyEvents(base, [{ event: "SessionEnd", session_id: "s1", ts: 200, payload: { reason: "other" } }]);
+  assert.equal(mine.state.plan, null);
+  assert.equal(mine.touched.has("plan"), true);
 });
