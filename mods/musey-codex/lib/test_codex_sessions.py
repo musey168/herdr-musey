@@ -3,10 +3,17 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 import os
+import socket
 import stat
+import struct
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -208,6 +215,127 @@ class AppServerTests(unittest.TestCase):
     def test_missing_codex_returns_none(self):
         with mock.patch.object(cs, "find_codex", return_value=None):
             self.assertIsNone(cs.app_server_threads(False))
+
+
+FAKE_PERSISTENT_CODEX = """#!/usr/bin/env python3
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(here, "spawns.log"), "a", encoding="utf-8") as handle:
+    handle.write("start\\n")
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        message = json.loads(line)
+    except ValueError:
+        continue
+    if "id" not in message:
+        continue
+    method = message.get("method")
+    if method == "initialize":
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"userAgent": "fake"}}), flush=True)
+        print(json.dumps({"jsonrpc": "2.0", "method": "thread/status/changed", "params": {"threadId": "t-1"}}), flush=True)
+    elif method == "thread/list":
+        archived = bool((message.get("params") or {}).get("archived"))
+        row = {"id": "arch-1", "name": "归档会话", "updatedAt": 1}
+        if not archived:
+            row = {"id": "t-1", "name": "会话一", "updatedAt": 1798388887}
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"data": [row], "nextCursor": None}}), flush=True)
+"""
+
+
+class PersistentAppServerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.fake = self.dir / "fakecodex"
+        self.fake.write_text(FAKE_PERSISTENT_CODEX, encoding="utf-8")
+        self.fake.chmod(self.fake.stat().st_mode | stat.S_IXUSR)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_reuses_one_stdio_process_and_receives_notifications(self):
+        events = []
+        server = cs.PersistentAppServer(
+            binary=str(self.fake),
+            socket_path=self.dir / "missing.sock",
+            on_notification=lambda message: events.append(message.get("method")),
+        )
+        self.assertEqual(server.connect(), "stdio")
+        try:
+            recent, _ = cs.thread_list_pages(server, False)
+            archived, _ = cs.thread_list_pages(server, True)
+            server.pump(0.2)
+        finally:
+            server.close()
+        self.assertEqual([item["id"] for item in recent], ["t-1"])
+        self.assertEqual([item["id"] for item in archived], ["arch-1"])
+        spawns = (self.dir / "spawns.log").read_text(encoding="utf-8").strip().splitlines()
+        self.assertEqual(len(spawns), 1)
+        self.assertIn("thread/status/changed", events)
+
+
+class WebSocketTransportTests(unittest.TestCase):
+    def test_round_trip_over_uds(self):
+        tmp = tempfile.TemporaryDirectory()
+        sock_path = Path(tmp.name) / "ws.sock"
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(str(sock_path))
+        listener.listen(1)
+        received = {}
+
+        def serve():
+            conn, _ = listener.accept()
+            data = b""
+            while b"\r\n\r\n" not in data:
+                data += conn.recv(4096)
+            head = data.split(b"\r\n\r\n")[0].decode()
+            key = ""
+            for line in head.split("\r\n"):
+                if line.lower().startswith("sec-websocket-key:"):
+                    key = line.split(":", 1)[1].strip()
+            accept = base64.b64encode(hashlib.sha1((key + cs.WS_GUID).encode()).digest()).decode()
+            conn.sendall(
+                (
+                    "HTTP/1.1 101 Switching Protocols\r\n"
+                    "Upgrade: websocket\r\n"
+                    "Connection: Upgrade\r\n"
+                    f"Sec-WebSocket-Accept: {accept}\r\n\r\n"
+                ).encode()
+            )
+            header = conn.recv(2)
+            length = header[1] & 0x7F
+            mask = conn.recv(4)
+            payload = b""
+            while len(payload) < length:
+                payload += conn.recv(length - len(payload))
+            unmasked = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
+            received["message"] = json.loads(unmasked.decode("utf-8"))
+            reply = json.dumps({"id": received["message"]["id"], "result": {"text": "x" * 300}}).encode()
+            conn.sendall(b"\x81" + bytes([126]) + struct.pack(">H", len(reply)) + reply)
+            conn.sendall(b"\x89\x02hi")
+            time.sleep(0.4)
+            conn.close()
+            listener.close()
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        transport = None
+        try:
+            transport = cs._WebSocketTransport(sock_path)
+            transport.send({"jsonrpc": "2.0", "id": 1, "method": "probe"})
+            message = transport.recv(time.monotonic() + 2)
+            self.assertEqual(len(message["result"]["text"]), 300)
+            self.assertEqual(received["message"]["method"], "probe")
+            with self.assertRaises(cs.ServerConnectionError):
+                transport.recv(time.monotonic() + 2)
+        finally:
+            if transport is not None:
+                transport.close()
+            thread.join(timeout=2)
+            tmp.cleanup()
 
 
 if __name__ == "__main__":
