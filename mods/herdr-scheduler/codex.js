@@ -8,6 +8,7 @@ const USAGE_FIELDS = ["input_tokens", "cached_input_tokens", "cache_write_input_
 export const MAX_MESSAGE_CHARS = 20000;
 export const DEFAULT_EXEC_TIMEOUT = 120_000;
 export const MAX_EXEC_TIMEOUT = 600_000;
+export const RECENT_THREADS = 40;
 
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const oneLine = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -18,6 +19,35 @@ export function validThreadId(id) {
 
 export function shortThreadId(id) {
   return typeof id === "string" ? id.slice(0, 8) : "";
+}
+
+// The recent Codex sessions from `codex_sessions.py`'s JSON: newest first, only valid ids.
+export function recentThreads(data, limit = RECENT_THREADS) {
+  const list = Array.isArray(data?.threads) ? data.threads : [];
+  const max = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : RECENT_THREADS;
+  return list
+    .filter((thread) => thread && typeof thread === "object" && validThreadId(thread.id))
+    .map((thread) => ({
+      id: thread.id,
+      name: oneLine(thread.name),
+      cwd: typeof thread.cwd === "string" ? thread.cwd.trim() : "",
+      updatedAt: Number.isFinite(thread.updatedAt) ? thread.updatedAt : 0,
+    }))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, max);
+}
+
+// `codex_sessions.py`'s exec result -> the sessions to offer, or an error to show.
+export function parseThreadsResult(result, limit = RECENT_THREADS) {
+  if (result === null || typeof result !== "object" || result instanceof Error)
+    return { threads: [], error: "couldn't read Codex sessions" };
+  const code = Number(result.code);
+  if (Number.isFinite(code) && code !== 0) return { threads: [], error: "couldn't read Codex sessions" };
+  let data;
+  try { data = JSON.parse(String(result.stdout ?? "")); } catch { return { threads: [], error: "couldn't read Codex sessions" }; }
+  const threads = recentThreads(data, limit);
+  if (!threads.length) return { threads, error: data?.error ? "couldn't read Codex sessions" : "no Codex sessions found" };
+  return { threads, error: null };
 }
 
 // `codex queue` arguments: a thread UUID only (session names can pick the wrong session), and

@@ -8,7 +8,7 @@
 import * as fs from "fs/promises";
 import { hc, exec, appHome, home, settings, shared as hostShared, setShared, terminals as hostTerminals, spaces, panes, notify, readTextFile, writeTextFile } from "herdr";
 import { parse, due, next, duration, items, remember, dayFile, keepDays, expired, rows, going, working, still, settled, HOLD } from "./schedule.js";
-import { execArgs, execTimeout, parseExecEvents, queueArgs, shortThreadId, stderrSummary, textSummary } from "./codex.js";
+import { execArgs, execTimeout, parseExecEvents, queueArgs, shortThreadId, stderrSummary, textSummary, validThreadId } from "./codex.js";
 import { say } from "./i18n.js";
 
 // What the host reads while the panel draws: a render reads the same terminals and keys dozens of times,
@@ -64,6 +64,16 @@ export function check(bot) {
     if (typeof bot.poll !== "function" || typeof bot.handle !== "function") throw new Error("a code schedule needs poll and handle functions");
     if (bot.ended != null && typeof bot.ended !== "function") throw new Error("ended must be a function");
     return { schedule: parse(bot.schedule), code: true, about, keep };
+  }
+  if (bot.thread != null) {
+    if (typeof bot.thread !== "object" || Array.isArray(bot.thread) || !validThreadId(bot.thread.id))
+      throw new Error("thread target needs a Codex session id (UUID)");
+    if (bot.thread.name != null && typeof bot.thread.name !== "string") throw new Error("thread name must be text");
+    if (typeof bot.prompt !== "string" || !bot.prompt.trim()) throw new Error("prompt is missing");
+    return {
+      schedule: parse(bot.schedule), catchUp: bot.catchUp == null ? 0 : duration(bot.catchUp),
+      thread: { id: bot.thread.id, name: bot.thread.name?.trim() || "" }, prompt: bot.prompt, about, keep,
+    };
   }
   runnable(bot);
   return {
@@ -305,7 +315,7 @@ export function tick(bots, now = Date.now()) {
     if (b.code) { todo.push([b, "schedule"]); continue; } // a round is safe to repeat: a late slot runs, none is missed
     if (running(b.name)) continue; // a run still going: this slot is skipped
     if (d.run) todo.push([b, d.late > GRACE ? "catch-up" : "schedule"]);
-    else missed.push({ id: hex(8), bot: b.name, at: d.slot, trigger: "schedule", where: where(b.where), status: "missed" });
+    else missed.push({ id: hex(8), bot: b.name, at: d.slot, trigger: "schedule", where: b.thread ? "thread" : where(b.where), status: "missed" });
   }
   if (JSON.stringify(slots) !== JSON.stringify(seen)) setShared("scheduler.slots", slots);
   forget(new Set(bots.map((b) => b.name)));
@@ -492,6 +502,16 @@ async function launch(bot, { where: w, agent, prompt }, id, labels = []) {
   return terminal;
 }
 
+// Queues a bot's prompt to its existing Codex session with the official `codex queue`. No agent or
+// tab is started; the row is done once the message is queued.
+async function queueTarget(bot, id) {
+  const args = queueArgs(bot.thread.id, bot.prompt);
+  const bin = await codexBin();
+  const r = await runCodex("codex queue", bin, args, { timeout: 30_000 });
+  if (r.code !== 0) throw codexError("codex queue", r);
+  patch(id, { status: "done", note: `queued to ${shortThreadId(bot.thread.id)}` });
+}
+
 // Starts a bot: a prompt bot's run, or a code bot's round. Never throws: a failure is a history row
 // and a notification.
 export async function start(bot, trigger) {
@@ -500,13 +520,14 @@ export async function start(bot, trigger) {
   try {
     if (bot.code) return await round(bot, trigger);
     const id = hex(8);
-    record({ id, bot: bot.name, at: Date.now(), trigger, where: where(bot.where), status: "starting" });
+    record({ id, bot: bot.name, at: Date.now(), trigger, where: bot.thread ? "thread" : where(bot.where), status: "starting" });
     try {
-      await launch(bot.name, bot, id);
+      if (bot.thread) await queueTarget(bot, id);
+      else await launch(bot.name, bot, id);
     } catch (e) {
       const note = String(e.message ?? e);
       patch(id, { status: "failed", note });
-      notify({ title: L("{0} didn't start", bot.name), body: L(note), level: "error" });
+      notify({ title: L(bot.thread ? "{0} failed" : "{0} didn't start", bot.name), body: L(note), level: "error" });
     }
   } finally { active.delete(bot.name); }
 }
