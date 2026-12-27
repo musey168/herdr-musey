@@ -1,0 +1,70 @@
+# Codex 全局配置模板（脱敏版）。
+# codex/install.sh 会渲染 {{CODEX_HOME}} / {{HOME}} 后写到 ~/.codex/config.toml。
+# 密钥不入库：先在 shell 里 export BAILIAN_API_KEY，Codex 通过 env_key 读取。
+
+sandbox_mode = "danger-full-access"
+approval_policy = "never"
+suppress_unstable_features_warning = true
+model_reasoning_effort = "high"
+model_reasoning_summary = "none"
+model_verbosity = "low"
+model = "deepseek-v4.1-flash-1214"
+model_provider = "bailian-cli"
+model_catalog_json = "{{CODEX_HOME}}/bailian-models.json"
+model_context_window = 1000000
+web_search = "disabled"
+forced_login_method = "api"
+
+[model_providers.bailian-cli]
+name = "bailian-cli"
+base_url = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+env_key = "BAILIAN_API_KEY"
+wire_api = "responses"
+requires_openai_auth = true
+
+[tui]
+status_line = [ "model-with-reasoning", "current-dir", "git-branch", "thread-name", "run-state", "task-progress", "thread-id" ]
+status_line_use_colors = true
+
+[desktop]
+enabled-reasoning-efforts = [ "low", "medium", "high", "xhigh", "ultra", "persistent", "none", "max", "minimal" ]
+
+[sandbox_workspace_write]
+network_access = true
+
+[features]
+hooks = true
+omit_skill_descriptions = true
+memories = false
+api_key_model_discovery = true
+image_generation = true
+responses_websockets_v2 = true
+daemon_auto_start = false
+goals = true
+async_compaction = true
+multi_agent = false
+multi_agent_v2 = false
+deferred_tool_world_state = false
+
+[agents]
+enabled = false
+
+[tools.update_plan]
+enabled = true
+
+[tools.experimental_request_user_input]
+enabled = false
+
+# 内置 codex_tui MCP 关掉（占位 URL，不会连）
+[mcp_servers.codex_tui]
+enabled = false
+url = "http://127.0.0.1:9/mcp"
+
+[marketplaces.mattpocock]
+source_type = "git"
+source = "https://github.com/mattpocock/skills.git"
+
+[plugins]
+
+[plugins."mattpocock-skills@mattpocock"]
+enabled = true
