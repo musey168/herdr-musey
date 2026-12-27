@@ -105,14 +105,6 @@ herdr-app do layout.switch '{"name":"musey"}'
 - 改 mod 文件会热加载；新增或删除 mod 需要重启 Herdr.app。
 - 会话归档不保存标签内的分屏和 scrollback；pi 等还没接上自动 resume 的 agent 会按原命令重新拉起。
 
-## 来源与许可
+## 许可
 
-改动和出处写在各自的 `SOURCE.md` 里：
-
-- `herdr-scheduler` ← [kimsuhan/herdr-scheduler](https://github.com/kimsuhan/herdr-scheduler)（MIT）：加了中文界面、cron、超时等
-- `musey-monitor` ← [musey168/pi-roam-plugins](https://github.com/musey168/pi-roam-plugins) 的 pi-roam-monitor（MIT）
-- `musey-auto-title` 与 `vendor/herdr-auto-title` ← [kryptamine/herdr-auto-title](https://github.com/kryptamine/herdr-auto-title)（MIT）
-- `musey-quiet` ← [Ally1212/herdr-quiet-focus](https://github.com/Ally1212/herdr-quiet-focus) 的 pinwheel 套件（Apache-2.0）
-- `musey-zh` ← Herdr.app 自带的官方 mod（许可副本在 `mods/musey-zh/LICENSE`）
-- `musey-todo`、`musey-archive` 自研：参考了 herdr 社区 over9k-todo、herdr-kanban、herdr-taskr、herdr-corral、
-  herdr-archive、herdr-settle 的做法，没有复制代码
+MIT © 2026 musey，见 [LICENSE](LICENSE)。
