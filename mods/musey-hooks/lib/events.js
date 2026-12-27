@@ -56,11 +56,14 @@ export function emptyState() {
 }
 
 export function stateFromShared(sessions, usage, plan, plans) {
+  const currentPlan = isObject(plan) ? plan : null;
+  const planList = Array.isArray(plans) ? plans.filter(isObject) : [];
+  if (planList.length === 0 && currentPlan) planList.push(currentPlan);
   return {
     sessions: Array.isArray(sessions) ? sessions.filter(isObject) : [],
     usage: isObject(usage) ? { ...emptyUsage(), ...usage } : emptyUsage(),
-    plan: isObject(plan) ? plan : null,
-    plans: Array.isArray(plans) ? plans.filter(isObject) : [],
+    plan: currentPlan,
+    plans: planList,
     seen: [],
     pending: {},
   };

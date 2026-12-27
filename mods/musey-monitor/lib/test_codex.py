@@ -259,6 +259,48 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(selected["usedTokens"], 24_000)
         self.assertEqual(selected["contextWindow"], 100_000)
 
+    def test_hook_sessions_disambiguate_same_workspace_tabs(self):
+        now = int(time.time() * 1000)
+        self.app_home.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(self.codex_home / "state_5.sqlite")
+        connection.execute(
+            "INSERT INTO threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)",
+            (
+                "thread-two",
+                str(self.rollout),
+                "/tmp/work",
+                "这是一个很长的测试会话标题",
+                None,
+                "deepseek-test",
+                "high",
+                int(time.time()),
+            ),
+        )
+        connection.commit()
+        connection.close()
+
+        shared = {
+            "hooks.sessions": [
+                {"terminal": "t1", "session_id": "thread-test", "updated_at": now, "ended_at": None},
+                {"terminal": "t1", "session_id": "thread-ended", "updated_at": now + 1, "ended_at": now + 1},
+                {"terminal": "t2", "session_id": "thread-two", "updated_at": now - 1, "ended_at": None},
+            ]
+        }
+        (self.app_home / "shared.json").write_text(json_text(shared))
+        target = {"title": "这是一个很长的测试会话标题", "cwd": "/tmp/work", "status": "working"}
+        result = codex_context.collect_context(
+            self.app_home,
+            self.codex_home,
+            [
+                {**target, "terminal": "t1", "focused": True},
+                {**target, "terminal": "t2", "focused": False},
+            ],
+            None,
+        )
+        by_terminal = {session["terminal"]: session["threadId"] for session in result["sessions"]}
+        self.assertEqual(by_terminal, {"t1": "thread-test", "t2": "thread-two"})
+        self.assertEqual(result["selected"]["threadId"], "thread-test")
+
     def test_compaction_without_new_usage_is_not_reported_as_fresh_data(self):
         self.rollout.write_text(
             self.rollout.read_text()

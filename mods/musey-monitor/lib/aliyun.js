@@ -53,6 +53,14 @@ function messageOf(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function friendlyAliyunError(error) {
+  const text = messageOf(error);
+  if (/(ENOTFOUND|EAI_AGAIN|getaddrinfo|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT|ECONNRESET|ECONNREFUSED)/i.test(text)) {
+    return "连不上阿里云（网络或 DNS 暂时异常），稍后自动重试";
+  }
+  return text;
+}
+
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -77,7 +85,7 @@ export async function sampleTokenPlan(exec) {
     return await withConsoleRenewal(() => sampleTokenPlanOnce(exec));
   } catch (error) {
     const message = messageOf(error);
-    if (!isExpiredConsoleSession(message)) throw error;
+    if (!isExpiredConsoleSession(message)) throw new Error(friendlyAliyunError(error));
     throw new Error(`阿里云控制台会话已过期，自动续期失败：${message}`);
   }
 }
@@ -281,6 +289,6 @@ export async function sampleUsageStats({ readTextFile, homeDir, exec, fetchFn = 
     if (error instanceof ConsoleSessionExpiredError) {
       throw new Error("阿里云控制台会话已过期，自动续期失败；请运行 bl auth login --oauth --config token-plan");
     }
-    throw error;
+    throw new Error(friendlyAliyunError(error));
   }
 }
