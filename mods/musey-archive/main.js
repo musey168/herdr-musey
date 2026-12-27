@@ -5,6 +5,7 @@
 
 import { View, div } from "gpui-kit";
 import { checking, exec, run, spaces, agents, terminals, shared, setShared, nextCommand, notify, knownAgents, home } from "herdr";
+import { sessionIdForTerminal } from "./lib/session.js";
 
 const KEY = "musey.archive";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -42,6 +43,9 @@ async function screenOf(addr, on) {
 
 // Codex 把当前会话 id 显示在状态行；对着 ~/.codex/sessions 里的文件核一下再用。
 async function codexResume(addr, on) {
+  // hooks 只写本机的 shared("hooks.sessions")，远端终端（vps/t7）对不上本机记录。
+  const hooked = on ? null : sessionIdForTerminal(shared("hooks.sessions"), addr);
+  if (hooked) return ["codex", "resume", hooked];
   const text = await screenOf(addr, on);
   const ids = [...new Set((text.match(UUID) ?? []).map((s) => s.toLowerCase()))].reverse();
   for (const id of ids) {
