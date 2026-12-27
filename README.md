@@ -28,7 +28,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 
 | 路径 | 是什么 |
 | --- | --- |
-| `layouts/musey.json` | 统一布局：左侧空间树（space 下挂它的 agent）、顶部标签栏、右侧面板栈 |
+| `layouts/musey.json` | 统一布局：左侧收件箱（注意力优先，可切到空间列表）、顶部标签栏、右侧面板栈 |
 | `mods/musey-monitor/` | 本机监控：CPU、内存、交换、GPU、磁盘、储存空间构成；Codex 当前上下文、Codex 累计用量、Codex 健康；阿里云 Token Plan 的配额和用量统计 |
 | `mods/musey-codex/` | Codex 会话：本机全部 Codex 会话（含没开在 Herdr 里的），常驻 helper 快照，可跳转 / resume / 发话 / 归档，运行中的会话显示当前计划进度 |
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
@@ -64,6 +64,18 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 | `cmd-shift-t` | 待办 |
 | `cmd-shift-b` | 审批 |
 | `cmd-alt-n` | 快速加待办浮层（全局，来自 `musey-quick/keys.json`） |
+
+## 收件箱（左侧栏）
+
+左侧栏是 T3 Code 那种「注意力优先」的收件箱（`mods/musey-zh/sheet-side/inbox.js`），默认显示；
+标题右边的「空间」切回空间树（space 下挂它的 agent），在那边点「收件箱」回来，选择记在 localStorage `sidebar.view`。
+
+- 卡片：第一行 space 名 + 状态 / 多久没变，第二行代理标题，第三行分支；右键是标签页菜单。
+  悬停时右上角换成「置顶 / 收起」：收起走 Herdr 自己的 `tab.settle`（从列表拿开，还在跑）。
+- 没在跑的排在上面：「需要你」最前，其余按最近回来排；跑完没看过的标「已完成」，看过的只留时间。
+- 底部三个架子：进行中（`working`，默认折叠，正在看的那个照样露出来）、已收起（`tab.settle` 的 tab，
+  点一下取消收起并打开）、已归档（`musey-archive`，点一条恢复）。连不上的机器留一行。
+- 列表顺序同步给 `setAgentOrder`，`agent.next` / `agent.prev` 按它走。
 
 ## 全局入口与终端动作
 
@@ -144,7 +156,7 @@ Codex 请求确认（`PermissionRequest`）时，`event-bridge.js` 把请求写�
 和 herdr-archive / herdr-settle 那类项目一样是真归档：先把每个终端的工作目录、命令和 agent 会话 id 记下来，
 再关掉终端，内存会真的释放。
 
-- 归档：鼠标停在左侧空间树里的会话上点归档图标，或右键会话 / 标签页选「归档（关闭终端，可恢复）」。
+- 归档：右键卡片 / 标签页选「归档（关闭终端，可恢复）」。
   agent 正在 `working` 或 `blocked` 时会拒绝，等它停下来再归档。
 - 恢复：左下角「已归档 N」里点一条，按原来的 space / tab id 重建终端。Codex 跑 `codex resume <id>`，
   Claude 跑 `claude --resume <id>`，然后恢复名字和顺序并切过去。右键条目可以只删记录。

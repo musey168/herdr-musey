@@ -7,8 +7,9 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, setAgentOrder, watchFolder, window, checking, layoutOptions } from "herdr";
+import { agents, terminals, spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, setAgentOrder, watchFolder, window, checking, layoutOptions } from "herdr";
 import { AgentTree } from "./tree.js";
+import { InboxView } from "./inbox.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -68,7 +69,7 @@ export const PALETTE = [
 ];
 export const DEFAULT_COLOR = PALETTE[0][0];
 // A machine's state, as the list shows it.
-const STATE_TEXT = {
+export const STATE_TEXT = {
   connected: "已连接", disconnected: "已断开", needs_login: "需要登录",
   asleep: "休眠", unreachable: "不可达", loading: "连接中", temporary: "临时",
 };
@@ -139,6 +140,8 @@ export class SpaceList {
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
     try { this.agentFolded = new Set(JSON.parse(localStorage.getItem("tree.agents.folded") ?? "[]")); } catch { this.agentFolded = new Set(); }
     this.tree = new AgentTree(cx, persist);
+    this.inbox = new InboxView(cx, this.tree, persist);
+    this.inboxMode = localStorage.getItem("sidebar.view") !== "spaces";
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
@@ -148,6 +151,12 @@ export class SpaceList {
 
   save(key, value) {
     if (this.persist) localStorage.setItem(key, JSON.stringify(value));
+  }
+
+  // 收件箱 ⇄ 空间列表：T3 的 Inbox 和 Lists 两套侧栏。
+  toggleView() {
+    this.inboxMode = !this.inboxMode;
+    if (this.persist) localStorage.setItem("sidebar.view", this.inboxMode ? "inbox" : "spaces");
   }
 
   checkNew(cx) {
@@ -723,6 +732,19 @@ export class SpaceList {
     }
     if (changed) setShared("space.colors", colors);
     this.tree.prepare(collapsed);
+    if (this.inboxMode && !collapsed) {
+      const list = this.inbox.rows(t, {
+        sp,
+        fill: (id) => markFill(t, colors[id]),
+        letters: lettersOn(),
+        spaceById: new Map(sp.map((s) => [s.id, s])),
+        termByAddr: new Map(terminals().map((k) => [k.address, k])),
+        machines: this.machines,
+        stateText: STATE_TEXT,
+      });
+      this.activeAt = this.inbox.activeAt;
+      return list;
+    }
     const list = this.grouped(t, collapsed, sp, ms, colors);
     if (collapsed) return list;
     const pinned = this.tree.pinnedSection(t);

@@ -93,11 +93,27 @@ export default class SheetSide extends View {
     if (this.spaces.activeAt >= 0) this.scroll.scroll_to_item(this.spaces.activeAt);
   }
 
-  // 「空间 2 个需要你」：代理都收进空间树里了，标题行给一个总数。
+  // 「收件箱 2 个需要你」/「空间 2 个需要你」：标题跟着视图走。
   spaceTitle(t) {
     const blocked = agents().filter((a) => a.status === "blocked").length;
-    return h_flex().gap(6).items_center().child("空间")
+    const inbox = this.spaces?.inboxMode !== false;
+    return h_flex().gap(6).items_center().child(inbox ? "收件箱" : "空间")
       .when(blocked > 0, (el) => el.child(div().text_color(t.blocked).child(`${blocked} 个需要你`)));
+  }
+
+  // 收件箱 ⇄ 空间列表：标题行右边的小字按钮（T3 的 Inbox / Lists 两套侧栏）。
+  viewToggle(t) {
+    const inbox = this.spaces?.inboxMode !== false;
+    return h_flex().id("sheet-view-toggle").h(24).px(6).flex_none().items_center().rounded(5)
+      .text_size(11.5).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(inbox ? "看空间列表" : "回到收件箱")
+      .on_mouse_down("left", (_e, cx) => cx.stopPropagation())
+      .on_click((_e, cx) => {
+        this.spaces?.toggleView();
+        cx.notify();
+      })
+      .child(inbox ? "空间" : "收件箱");
   }
 
   cancelSpaceDrag(cx) {
@@ -124,7 +140,9 @@ export default class SheetSide extends View {
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
       .child(this.heading(t, narrow ? "" : this.spaceTitle(t)).mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
-        .child(this.button(t, "sheet-new-space", "plus", "新建空间", () => run("space.new"))))
+        .child(h_flex().gap(2).items_center()
+          .when(!narrow, el => el.child(this.viewToggle(t)))
+          .child(this.button(t, "sheet-new-space", "plus", "新建空间", () => run("space.new")))))
       .child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
         .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .on_size_change((_size, cx) => {
