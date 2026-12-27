@@ -308,3 +308,23 @@ test("notificationFor: 避开聚焦中 / OSC 7501 已提醒 / 续跑 / 旧事件
   assert.equal(notificationFor({ ...compact, ts: now - NOTIFY_MAX_AGE_MS - 1 }, null, now), null);
   assert.ok(notificationFor(compact, { focused: false, status: "working" }, now));
 });
+
+test("SessionEnd 清掉同一个会话的计划，别的会话的计划不动", () => {
+  const plan = {
+    session_id: "s1",
+    terminal: "t1",
+    cwd: "/tmp",
+    explanation: null,
+    plan: [{ step: "a", status: "in_progress" }],
+    at: 100,
+  };
+  const base = { ...emptyState(), plan };
+
+  const other = applyEvents(base, [{ event: "SessionEnd", session_id: "s2", ts: 200, payload: { reason: "other" } }]);
+  assert.deepEqual(other.state.plan, plan);
+  assert.equal(other.touched.has("plan"), false);
+
+  const mine = applyEvents(base, [{ event: "SessionEnd", session_id: "s1", ts: 200, payload: { reason: "other" } }]);
+  assert.equal(mine.state.plan, null);
+  assert.equal(mine.touched.has("plan"), true);
+});

@@ -38,14 +38,26 @@ export function normalizeHookPlan(value) {
   }
   if (steps.length === 0) return null;
   const sessionId = clean(value.session_id) || null;
+  const terminal = clean(value.terminal) || null;
   const at = Number(value.at);
   return {
     sessionId,
     sessionShort: sessionId ? shortSession(sessionId) : "",
+    terminal,
     explanation: clean(value.explanation),
     steps,
     at: Number.isFinite(at) ? at : 0,
   };
+}
+
+// 计划是不是「现在这个会话」的：terminal 还在就认；没记 terminal 的旧数据按时间窗口兜底。
+// 会话关掉（terminal 没了）或 SessionEnd 后，待办面板不该再把旧计划当「当前计划」。
+export const PLAN_STALE_MS = 30 * 60_000;
+
+export function isPlanLive(plan, terminalAddresses = [], now = Date.now()) {
+  if (!plan) return false;
+  if (plan.terminal) return terminalAddresses.includes(plan.terminal);
+  return plan.at > 0 && now - plan.at <= PLAN_STALE_MS;
 }
 
 // 把计划里还没完成的步骤加进待办；已有同名（未归档）待办或已完成步骤跳过。
