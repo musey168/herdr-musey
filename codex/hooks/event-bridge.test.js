@@ -110,6 +110,7 @@ test("PostToolUse(update_plan) 保留 plan 与 explanation", (t) => {
     session_id: "s1",
     turn_id: "turn-3",
     tool_name: "update_plan",
+    tool_use_id: "call-plan-1",
     tool_input: {
       explanation: "先做事件桥",
       plan: [
@@ -123,6 +124,7 @@ test("PostToolUse(update_plan) 保留 plan 与 explanation", (t) => {
   assert.equal(r.lines[0].event, "PostToolUse");
   assert.deepEqual(r.lines[0].payload, {
     tool_name: "update_plan",
+    tool_use_id: "call-plan-1",
     tool_input: {
       plan: [
         { step: "写 event-bridge", status: "completed" },
@@ -130,6 +132,139 @@ test("PostToolUse(update_plan) 保留 plan 与 explanation", (t) => {
       ],
       explanation: "先做事件桥",
     },
+  });
+});
+
+test("PreToolUse 只保留定位字段，长命令和多余入参不整段写盘", (t) => {
+  const r = run({
+    hook_event_name: "PreToolUse",
+    session_id: "s1",
+    turn_id: "turn-4",
+    tool_name: "exec_command",
+    tool_use_id: "call-1",
+    tool_input: {
+      command: `echo ${"x".repeat(3000)}`,
+      description: "d".repeat(500),
+      huge: "y".repeat(5000),
+    },
+    agent_id: "a1",
+    agent_type: "reviewer",
+  });
+  cleanup(t, r.home);
+  assert.equal(r.result.status, 0);
+  assert.equal(r.result.stdout, "");
+  assert.ok(r.text.length < 1500);
+  assert.deepEqual(r.lines[0].payload, {
+    tool_name: "exec_command",
+    tool_use_id: "call-1",
+    tool_input: {
+      command: `${`echo ${"x".repeat(3000)}`.slice(0, 240)}…`,
+      description: `${"d".repeat(500).slice(0, 240)}…`,
+    },
+    agent_id: "a1",
+    agent_type: "reviewer",
+  });
+});
+
+test("PostToolUse(其他工具) 裁剪 tool_input 并丢弃 tool_response", (t) => {
+  const r = run({
+    hook_event_name: "PostToolUse",
+    session_id: "s1",
+    turn_id: "turn-5",
+    tool_name: "apply_patch",
+    tool_use_id: "call-2",
+    tool_input: { command: `*** Begin Patch\n${"z".repeat(4000)}` },
+    tool_response: { huge: "r".repeat(10000) },
+  });
+  cleanup(t, r.home);
+  assert.ok(r.text.length < 1500);
+  assert.deepEqual(r.lines[0].payload, {
+    tool_name: "apply_patch",
+    tool_use_id: "call-2",
+    tool_input: { command: `${`*** Begin Patch\n${"z".repeat(4000)}`.slice(0, 240)}…` },
+  });
+});
+
+test("UserPromptSubmit 裁剪超长 prompt", (t) => {
+  const r = run({
+    hook_event_name: "UserPromptSubmit",
+    session_id: "s1",
+    turn_id: "turn-6",
+    prompt: "问".repeat(3000),
+    permission_mode: "default",
+  });
+  cleanup(t, r.home);
+  assert.deepEqual(r.lines[0].payload, {
+    prompt: `${"问".repeat(1000)}…`,
+    permission_mode: "default",
+  });
+});
+
+test("PreCompact / PostCompact 保留 trigger 与 model", (t) => {
+  for (const event of ["PreCompact", "PostCompact"]) {
+    const r = run({
+      hook_event_name: event,
+      session_id: "s1",
+      turn_id: "turn-7",
+      model: "gpt-5",
+      trigger: "auto",
+      transcript_path: "/tmp/rollout.jsonl",
+    });
+    cleanup(t, r.home);
+    assert.equal(r.lines[0].event, event);
+    assert.deepEqual(r.lines[0].payload, { trigger: "auto", model: "gpt-5" });
+  }
+});
+
+test("SubagentStart / SubagentStop 保留 agent 身份与截断摘要", (t) => {
+  const start = run({
+    hook_event_name: "SubagentStart",
+    session_id: "s1",
+    turn_id: "turn-8",
+    model: "gpt-5",
+    agent_id: "a1",
+    agent_type: "reviewer",
+  });
+  cleanup(t, start.home);
+  assert.deepEqual(start.lines[0].payload, { agent_id: "a1", agent_type: "reviewer", model: "gpt-5" });
+
+  const stop = run({
+    hook_event_name: "SubagentStop",
+    session_id: "s1",
+    turn_id: "turn-8",
+    agent_id: "a1",
+    agent_type: "reviewer",
+    last_assistant_message: "子".repeat(3000),
+    stop_hook_active: false,
+    agent_transcript_path: "/tmp/agent.jsonl",
+  });
+  cleanup(t, stop.home);
+  assert.deepEqual(stop.lines[0].payload, {
+    last_assistant_message: `${"子".repeat(2000)}…`,
+    stop_hook_active: false,
+    agent_id: "a1",
+    agent_type: "reviewer",
+  });
+});
+
+test("PreModelRequest 保留请求标识，不带 token", (t) => {
+  const r = run({
+    hook_event_name: "PreModelRequest",
+    session_id: "s1",
+    turn_id: "turn-9",
+    request_id: "req-1",
+    attempt_number: 2,
+    kind: "sampling",
+    model: "gpt-5",
+    thread_id: "01a2b8a2-38de-7ec3-9ffc-4114c7a69063",
+  });
+  cleanup(t, r.home);
+  assert.deepEqual(r.lines[0].payload, {
+    request_id: "req-1",
+    attempt_number: 2,
+    kind: "sampling",
+    model: "gpt-5",
+    thread_id: "01a2b8a2-38de-7ec3-9ffc-4114c7a69063",
   });
 });
 
@@ -198,6 +333,29 @@ test("多次运行追加多行；已有文件权限也改成 0600", (t) => {
   }
   const lines = fs.readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.deepEqual(lines.map((line) => line.event), ["Stop", "SessionEnd"]);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+test("events.jsonl 超过上限时轮转到 events.jsonl.1", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "musey-hooks-test-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, "data", "musey-hooks");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "events.jsonl");
+  const old = `${JSON.stringify({ event: "Old", ts: 1 })}\n`.repeat(50_000); // > 1 MiB
+  assert.ok(Buffer.byteLength(old) > bridge.EVENTS_MAX_BYTES);
+  fs.writeFileSync(file, old, { mode: 0o600 });
+
+  const result = spawnSync(process.execPath, [SCRIPT], {
+    input: JSON.stringify({ hook_event_name: "Stop", session_id: "s1" }),
+    encoding: "utf8",
+    env: { ...process.env, HERDR_APP_HOME: home },
+  });
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, "");
+  assert.equal(fs.readFileSync(`${file}.1`, "utf8"), old);
+  const lines = fs.readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(lines.map((line) => line.event), ["Stop"]);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 

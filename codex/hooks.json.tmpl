@@ -22,16 +22,43 @@
         ]
       }
     ],
-    "Stop": [
+    "UserPromptSubmit": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "node \"{{CODEX_HOME}}/scripts/stop-plan-guard.js\"",
-            "timeout": 20
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
           }
         ]
-      },
+      }
+    ],
+    "PreModelRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostModelRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
       {
         "hooks": [
           {
@@ -44,6 +71,87 @@
       }
     ],
     "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"{{CODEX_HOME}}/scripts/stop-plan-guard.js\"",
+            "timeout": 20
+          }
+        ]
+      },
       {
         "hooks": [
           {
@@ -74,31 +182,6 @@
             "type": "command",
             "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
             "timeout": 2
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "update_plan",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
-            "timeout": 5,
-            "async": true
-          }
-        ]
-      }
-    ],
-    "PostModelRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
-            "timeout": 5,
-            "async": true
           }
         ]
       }
