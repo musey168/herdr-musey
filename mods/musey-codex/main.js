@@ -3,17 +3,28 @@
 // 行内「发话」调官方 codex queue 排队消息（不带 --resume / --no-daemon，不写 sqlite）。
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { agents, appHome, checking, exec, home, knownAgents, layout, panes, run, theme, window } from "herdr";
+import { agents, appHome, checking, exec, home, knownAgents, layout, panes, run, theme, watchFolder, window, writeTextFile } from "herdr";
+import * as fs from "fs/promises";
 import { parseQueueResult, queueArgs, targetPlan } from "./lib/message.js";
 
 const MOD = "musey-codex";
-const REFRESH_MS = 8000;
 const TICK_MS = 2000;
+const ENSURE_MS = 30000;
+const STATUS_MS = 10000;
+const STALE_MS = 60000;
+const LEGACY_MS = 60000;
+const WATCH_RETRY_MS = 2000;
 const VIEWS = [["recent", "最近"], ["open", "已打开"], ["archived", "已归档"]];
 const STATE_WORD = { working: "运行中", blocked: "等你", done: "完成", idle: "空闲", unknown: "未知" };
 const EMPTY = { updatedAt: 0, archived: false, source: null, hasMore: false, error: null, threads: [] };
 
 const message = (e) => (e instanceof Error ? e.message : String(e));
+const DATA_DIR = () => `${appHome()}/data/${MOD}`;
+const SNAPSHOT_FILE = () => `${DATA_DIR()}/threads.json`;
+const TARGETS_FILE = () => `${DATA_DIR()}/targets.json`;
+const WAKE_FILE = () => `${DATA_DIR()}/wake.json`;
+const STATUS_FILE = () => `${DATA_DIR()}/helper.json`;
+const HELPER_SCRIPT = () => `${appHome()}/mods/${MOD}/lib/codex_snapshot.py`;
 
 /** 这个 mod 的块现在是否真的画在窗口里（栈只认激活的那一项，隐藏的祖先不算）。 */
 function shownIn(node, mod) {
@@ -49,13 +60,18 @@ function shortCwd(cwd, homeDir) {
 export default class CodexSessions extends View {
   init(_props, cx) {
     this.data = { recent: null, archived: null };
-    this.lastAt = { recent: 0, archived: 0 };
     this.view = "recent";
     this.busy = false;
     this.error = null;
     this.wasShown = false;
     this.codexBin = null;
     this.agentRun = null;
+    this.snapshotText = null;
+    this.targetsText = null;
+    this.helperStatus = null;
+    this.statusAt = 0;
+    this.ensureAt = 0;
+    this.legacyAt = 0;
     this.search = InputState.new({ placeholder: "搜索标题、目录或模型…" });
     this.search.on("change", (_e, cx) => cx.notify());
     this.msgTarget = null;
@@ -72,7 +88,24 @@ export default class CodexSessions extends View {
       } catch {
         this.agentRun = null;
       }
+      await fs.mkdir(DATA_DIR(), { recursive: true }).catch(() => {});
+      this.ensureAt = Date.now();
+      this.ensureHelper();
+      this.syncTargets();
+      await this.loadSnapshot(cx);
       cx.notify();
+    });
+    cx.spawn(async (cx) => {
+      await fs.mkdir(DATA_DIR(), { recursive: true }).catch(() => {});
+      for (;;) {
+        try {
+          await watchFolder(DATA_DIR());
+        } catch {
+          await cx.sleep(WATCH_RETRY_MS);
+          continue;
+        }
+        await this.loadSnapshot(cx);
+      }
     });
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     this.tick(cx);
@@ -104,13 +137,94 @@ export default class CodexSessions extends View {
       this.wasShown = false;
       return;
     }
+    const now = Date.now();
     if (!this.wasShown) {
       this.wasShown = true;
-      this.lastAt.recent = 0;
-      this.lastAt.archived = 0;
+      this.statusAt = 0;
+      this.ensureAt = 0;
+      this.loadSnapshot(cx);
     }
-    const key = this.dataKey();
-    if (!this.busy && Date.now() - this.lastAt[key] >= REFRESH_MS) this.refresh(cx, key);
+    if (now - this.ensureAt >= ENSURE_MS) {
+      this.ensureAt = now;
+      this.ensureHelper();
+    }
+    if (now - this.statusAt >= STATUS_MS) {
+      this.statusAt = now;
+      this.checkHelper(cx);
+    }
+    this.syncTargets();
+  }
+
+  helperHealthy() {
+    const beat = Number(this.helperStatus?.heartbeatAt ?? 0);
+    return beat > 0 && Date.now() - beat <= STALE_MS;
+  }
+
+  async ensureHelper() {
+    try {
+      await exec("python3", ["-u", HELPER_SCRIPT(), "--ensure", "--app-home", appHome()], { timeout: 15000 });
+    } catch {}
+  }
+
+  async syncTargets() {
+    const text = JSON.stringify({ targets: this.targets() });
+    if (text === this.targetsText) return;
+    try {
+      await fs.mkdir(DATA_DIR(), { recursive: true });
+      const current = await fs.readFile(TARGETS_FILE(), "utf8").catch(() => null);
+      await writeTextFile(TARGETS_FILE(), text, current);
+      this.targetsText = text;
+    } catch {}
+  }
+
+  async wakeHelper() {
+    try {
+      await fs.mkdir(DATA_DIR(), { recursive: true });
+      const text = JSON.stringify({ at: Date.now() });
+      const current = await fs.readFile(WAKE_FILE(), "utf8").catch(() => null);
+      await writeTextFile(WAKE_FILE(), text, current);
+    } catch {}
+  }
+
+  async loadSnapshot(cx) {
+    let text;
+    try {
+      text = await fs.readFile(SNAPSHOT_FILE(), "utf8");
+    } catch {
+      return false;
+    }
+    if (text === this.snapshotText) return false;
+    let snap;
+    try {
+      snap = JSON.parse(text);
+    } catch {
+      return false;
+    }
+    const views = snap?.views;
+    if (!views || typeof views !== "object") return false;
+    this.snapshotText = text;
+    this.data.recent = views.recent ?? null;
+    this.data.archived = views.archived ?? null;
+    this.error = views.recent?.error ?? null;
+    cx?.notify();
+    return true;
+  }
+
+  async checkHelper(cx) {
+    let status = null;
+    try {
+      status = JSON.parse(await fs.readFile(STATUS_FILE(), "utf8"));
+    } catch {}
+    this.helperStatus = status;
+    if (!this.helperHealthy()) {
+      const now = Date.now();
+      if (!this.busy && now - this.legacyAt >= LEGACY_MS) {
+        this.legacyAt = now;
+        this.refresh(cx, this.dataKey());
+      }
+    }
+    await this.loadSnapshot(cx);
+    cx.notify();
   }
 
   targets() {
@@ -143,7 +257,6 @@ export default class CodexSessions extends View {
   refresh(cx, key = this.dataKey()) {
     if (this.busy) return;
     this.busy = true;
-    this.lastAt[key] = Date.now();
     const archived = key === "archived";
     const targets = this.targets();
     cx.spawn(async (cx) => {
@@ -155,15 +268,13 @@ export default class CodexSessions extends View {
         this.error = message(e);
       }
       this.busy = false;
-      this.lastAt[key] = Date.now();
       cx.notify();
     });
   }
 
   setView(key, cx) {
     this.view = key;
-    const dataKey = this.dataKey();
-    if (!this.data[dataKey] || Date.now() - this.lastAt[dataKey] >= REFRESH_MS) this.refresh(cx, dataKey);
+    if (!this.data[this.dataKey()] && !this.busy) this.refresh(cx, this.dataKey());
     cx.notify();
   }
 
@@ -287,14 +398,20 @@ export default class CodexSessions extends View {
       try {
         await exec(bin, [command, thread.id], { timeout: 15000 });
         this.error = null;
-        this.lastAt.recent = 0;
-        this.lastAt.archived = 0;
-        this.refresh(cx, this.dataKey());
+        this.wakeHelper();
+        if (!this.helperHealthy()) this.refresh(cx, this.dataKey());
       } catch (e) {
         this.error = message(e);
       }
       cx.notify();
     });
+  }
+
+  manualRefresh(cx) {
+    this.ensureAt = Date.now();
+    this.ensureHelper();
+    this.wakeHelper();
+    if (!this.helperHealthy() || !this.data[this.dataKey()]) this.refresh(cx, this.dataKey());
   }
 
   newThread() {
@@ -397,11 +514,7 @@ export default class CodexSessions extends View {
   searchRow(t) {
     return h_flex().flex_none().px(12).pt(8).pb(4).gap(6).items_center()
       .child(div().flex_1().child(this.input("cx-search", this.search, t, 28)))
-      .child(this.textButton("cx-refresh", "刷新", t, (cx) => {
-        this.lastAt.recent = 0;
-        this.lastAt.archived = 0;
-        this.refresh(cx, this.dataKey());
-      }));
+      .child(this.textButton("cx-refresh", "刷新", t, (cx) => this.manualRefresh(cx)));
   }
 
   list(t, data, threads, now) {
