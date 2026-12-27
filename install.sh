@@ -64,6 +64,7 @@ install_mod "$REPO/mods/musey-terminal-menu" musey-terminal-menu
 install_mod "$REPO/mods/musey-codex-send" musey-codex-send
 install_mod "$REPO/mods/musey-link" musey-link
 install_mod "$REPO/mods/musey-notify" musey-notify
+install_mod "$REPO/mods/musey-files-menu" musey-files-menu
 
 for dir in "$REPO"/mods/musey-quiet/*/; do
 	[ -f "$dir/mod.json" ] || continue

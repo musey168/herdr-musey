@@ -45,6 +45,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 | `mods/musey-terminal-menu/` | 终端右键菜单：官方菜单 +「发给 Codex 会话…」「新建待办」 |
 | `mods/musey-codex-send/` | 「发给 Codex 会话…」对话框：最近会话列表，`codex queue` 发过去 |
 | `mods/musey-link/` | 终端文件链接 handler：Ctrl/Cmd 点文件路径用系统默认程序打开 |
+| `mods/musey-files-menu/` | 文件面板右键菜单：打开、用默认程序打开、在访达中显示、复制路径、重命名、新建文件/文件夹、移到废纸篓 |
 | `mods/musey-quiet/` | 窗格标题的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
 | `herdr-core/templates/` | herdr-core 模板：`reviewer` / `fix` / `test` / `release`，`hc run <模板名>` 用 |
@@ -68,6 +69,12 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 | `cmd-shift-b` | 待答 |
 | `cmd-shift-i` | Issues |
 | `cmd-alt-n` | 快速加待办浮层（全局，来自 `musey-quick/keys.json`） |
+
+文件面板跟着当前聚焦终端的目录：点文件打开编辑，`cmd-s` 或「保存」写回磁盘，大文件只读。
+右键文件 / 文件夹有打开、用默认程序打开、在访达中显示、复制路径、重命名、移到废纸篓；
+右键空白处可新建文件 / 文件夹、刷新。`cmd-s` 来自 `musey-zh-files/keys.json` 的 `mod:musey-zh-files` 段。
+
+变更面板汇总当前仓库的所有 worktree（含 `~/.worktrees` 下别的会话的），按 worktree 分组列出未提交改动。
 
 ## 收件箱（左侧栏）
 
