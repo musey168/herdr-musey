@@ -16,7 +16,6 @@ Herdr.app 的自用 mod 套件：本机硬件监控、定时任务、自动标�
 | `mods/musey-quiet/` | 状态图标与界面件的本地定制 |
 | `mods/musey-zh/` | 官方 mod 的汉化克隆 |
 | `vendor/herdr-auto-title/` | auto-title 的 Go 源码，安装时现编，二进制不入库 |
-| `docs/` | 调研、选型、工程约定与预览快照；运行不依赖 |
 
 ## 安装
 
@@ -71,7 +70,7 @@ for m in ~/.config/herdr-app/mods/*; do herdr-app check "$m"; done
 herdr-app status
 
 # 截图
-herdr-app shot ~/Desktop/herdr-musey/docs/验收/musey-layout.png
+herdr-app shot /tmp/herdr-musey-shot.png
 ```
 
 `musey` 布局切过去后应该看到：
@@ -114,7 +113,7 @@ headless 副本会让到点任务继续运行；Herdr 关闭时不会运行。
 ## 验收清单
 
 1. `herdr-app check <安装后的 mod 目录>` 通过；
-2. 真机打开 `musey` 布局并截图（截图与记录存本地 `docs/验收/`，按约定不入库）；
+2. 真机打开 `musey` 布局并截图；
 3. 数据来自真实来源：监控读本机系统探测，定时任务读真实 job 与运行记录。
 
 界面文案默认简体中文，技术术语保留英文。
