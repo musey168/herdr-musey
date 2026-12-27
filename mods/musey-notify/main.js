@@ -12,11 +12,11 @@ import {
   dismissItem,
   itemFromProps,
   isHidden,
-  markSys,
   notifierArgs,
   osascriptArgs,
   parseQueue,
   pruneItems,
+  settleSys,
 } from "./lib/notify.js";
 
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
@@ -31,10 +31,14 @@ const soundOn = () => settings()?.sounds?.enabled === true;
 export default class Notify extends View {
   init(_props, cx) {
     this.copied = "";
+    this.sendingSys = new Set();
     if (checking()) return;
     const p = props() ?? {};
     if (p.role === "stack") {
-      cx.timer.every(TICK_MS, (cx) => this.expire(cx));
+      cx.timer.every(TICK_MS, (cx) => {
+        this.expire(cx);
+        this.sendPendingSys(cx);
+      });
       return;
     }
     if (!p.overlay) return;
@@ -42,8 +46,8 @@ export default class Notify extends View {
       this.publish(p, cx);
     } catch (error) {
       console.log(`musey-notify: 处理通知失败：${error?.message ?? error}`);
+      closeOverlay(p.overlay);
     }
-    closeOverlay(p.overlay);
   }
 
   // toast 槽位：入队 + 不在前台时发系统通知
@@ -54,58 +58,61 @@ export default class Notify extends View {
     if (!item.id) return;
     const terminal =
       item.action?.name === "agent.focus" && typeof item.action.args?.terminal === "string" ? item.action.args.terminal : null;
-    // Herdr 自己发的「needs you」提醒没有正文：读终端屏幕，把它正在问的那句补进 body。
-    if (isNeedsYou(item.title) && !item.body && terminal && !checking()) {
+    // Herdr 自己发的「needs you」提醒正文只有 space / tab 名：读终端屏幕，把它正在问的那句补进 body。
+    if (isNeedsYou(item.title) && terminal && !checking()) {
       cx.spawn(async () => {
         let body = "";
         try {
-          const r = await hc(["read", terminal, "--lines", "60"]);
-          if (r.code === 0) body = questionOf(r.stdout) ?? "";
+          // hc 可能慢，但 overlay 关掉后本 copy 的任务会被取消，所以等它（最多 1.5 秒）再关。
+          const r = await Promise.race([hc(["read", terminal, "--lines", "60"]), cx.sleep(1500).then(() => null)]);
+          if (r?.code === 0) body = questionOf(r.stdout) ?? "";
         } catch {
           body = "";
         }
-        this.commit({ ...item, body: body || item.body }, now, cx);
+        this.commit({ ...item, body: body || item.body }, now);
+        closeOverlay(p.overlay);
       });
       return;
     }
-    this.commit(item, now, cx);
+    this.commit(item, now);
+    closeOverlay(p.overlay);
   }
 
-  commit(item, now, cx) {
-    setShared(QUEUE_KEY, addItem(pruneItems(readQueue(), now), item));
+  commit(item, now) {
     const w = window();
-    if (w && (!w.active || !w.visible)) this.notifySystem(item, cx);
+    if (w && (!w.active || !w.visible)) item = { ...item, sysPending: true };
+    setShared(QUEUE_KEY, addItem(pruneItems(readQueue(), now), item));
   }
 
-  notifySystem(item, cx) {
-    cx.spawn(async () => {
-      let sent = false;
-      try {
-        await exec(notifierBin(), notifierArgs(item, { herdrApp: herdrApp(), sound: soundOn() }), { timeout: 10000 });
-        sent = true;
-      } catch (error) {
-        console.log(`musey-notify: terminal-notifier 失败：${error?.message ?? error}`);
-      }
-      if (!sent) {
+  // 常驻的 stack 副本负责发系统通知：toast overlay 会立刻关闭，挂在它上面的任务活不到 exec 返回。
+  sendPendingSys(cx) {
+    for (const item of readQueue()) {
+      if (!item.sysPending || this.sendingSys.has(item.id)) continue;
+      this.sendingSys.add(item.id);
+      cx.spawn(async () => {
+        if (!readQueue().some((q) => q.id === item.id && q.sysPending)) {
+          this.sendingSys.delete(item.id);
+          return;
+        }
+        let sent = false;
         try {
-          await exec("/usr/bin/osascript", osascriptArgs(item), { timeout: 10000 });
+          await exec(notifierBin(), notifierArgs(item, { herdrApp: herdrApp(), sound: soundOn() }), { timeout: 10000 });
           sent = true;
         } catch (error) {
-          console.log(`musey-notify: osascript 失败：${error?.message ?? error}`);
+          console.log(`musey-notify: terminal-notifier 失败：${error?.message ?? error}`);
         }
-      }
-      if (sent) setShared(QUEUE_KEY, markSys(readQueue(), item.id));
-    });
-  }
-
-  // stack 副本：到期的条目从共享队列里清掉（setShared 会触发重绘）
-  expire(cx) {
-    const queue = readQueue();
-    if (!queue.length) return;
-    const next = pruneItems(queue, Date.now());
-    if (next.length === queue.length) return;
-    setShared(QUEUE_KEY, next);
-    cx.notify();
+        if (!sent) {
+          try {
+            await exec("/usr/bin/osascript", osascriptArgs(item), { timeout: 10000 });
+            sent = true;
+          } catch (error) {
+            console.log(`musey-notify: osascript 失败：${error?.message ?? error}`);
+          }
+        }
+        this.sendingSys.delete(item.id);
+        setShared(QUEUE_KEY, settleSys(readQueue(), item.id, sent));
+      });
+    }
   }
 
   activate(item, cx) {
@@ -180,6 +187,16 @@ export default class Notify extends View {
             ),
           ),
       );
+  }
+
+  // stack 副本：到期的条目从共享队列里清掉（setShared 会触发重绘）
+  expire(cx) {
+    const queue = readQueue();
+    if (!queue.length) return;
+    const next = pruneItems(queue, Date.now());
+    if (next.length === queue.length) return;
+    setShared(QUEUE_KEY, next);
+    cx.notify();
   }
 
   render(cx) {

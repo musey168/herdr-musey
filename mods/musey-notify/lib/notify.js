@@ -81,6 +81,10 @@ export function markSys(queue, id) {
   return queue.map((item) => (item.id === id ? { ...item, sys: true } : item));
 }
 
+export function settleSys(queue, id, sent) {
+  return queue.map((item) => (item.id === id ? { ...item, sys: Boolean(sent), sysPending: false } : item));
+}
+
 // terminal-notifier 用 NSUserDefaults 读文本参数：它会对以 "\" 开头的值剥掉一个反斜杠，
 // 所以给非空文本加一个 "\" 前缀，就能安全显示 "-"、"["、"{" 开头的文字。
 export function escapeArg(text) {
