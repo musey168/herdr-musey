@@ -128,3 +128,26 @@ test("坏数据不崩：normalizeStore 接住任何 JSON", () => {
   assert.equal(s.tasks[0].due, null);
   assert.equal(addDays(dayStart(NOW), 1), dayStart(at(28)));
 });
+
+test("thread：normalize 兼容旧数据与坏值，重复任务不带上次会话", () => {
+  const old = normalizeStore({ tasks: [{ title: "旧数据" }] });
+  assert.equal(old.tasks[0].agent, null);
+  assert.equal(old.tasks[0].thread, null);
+
+  const s = normalizeStore({ tasks: [
+    { title: "有会话", thread: { id: "11111111-2222-3333-4444-555555555555", name: "修 bug" } },
+    { title: "缺 id", thread: { name: "x" } },
+    { title: "非对象", thread: "abc" },
+  ] });
+  assert.deepEqual(s.tasks[0].thread, { id: "11111111-2222-3333-4444-555555555555", name: "修 bug" });
+  assert.equal(s.tasks[1].thread, null);
+  assert.equal(s.tasks[2].thread, null);
+
+  assert.equal(addTask(emptyStore(), "新任务", NOW).task.thread, null);
+
+  const rep = addTask(emptyStore(), "每天 8点 复盘", NOW).store;
+  const id = rep.tasks[0].id;
+  const withThread = updateTask(rep, id, { thread: { id: "11111111-2222-3333-4444-555555555555", name: "会话" } }, NOW);
+  const toggled = toggleTask(withThread, id, NOW);
+  assert.equal(toggled.tasks.find((x) => x.id !== id).thread, null);
+});

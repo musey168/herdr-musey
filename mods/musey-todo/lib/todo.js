@@ -56,6 +56,9 @@ export function normalizeStore(raw) {
           }))
         : [],
       agent: t.agent && typeof t.agent === "object" ? { at: Number.isFinite(t.agent.at) ? t.agent.at : null, confirmed: Boolean(t.agent.confirmed) } : null,
+      thread: t.thread && typeof t.thread === "object" && typeof t.thread.id === "string" && t.thread.id
+        ? { id: t.thread.id, name: typeof t.thread.name === "string" ? t.thread.name : "" }
+        : null,
     })),
   };
 }
@@ -152,7 +155,7 @@ export function addTask(store, text, now = Date.now()) {
   const task = {
     id: newId(now), title: parsed.title, notes: "", due: parsed.due, allDay: parsed.allDay,
     priority: parsed.priority, tags: parsed.tags, project: parsed.project, done: false, doneAt: null,
-    archived: false, createdAt: now, updatedAt: now, repeat: parsed.repeat, subtasks: [], agent: null,
+    archived: false, createdAt: now, updatedAt: now, repeat: parsed.repeat, subtasks: [], agent: null, thread: null,
   };
   return { store: { ...store, tasks: [task, ...store.tasks] }, task };
 }
@@ -184,7 +187,7 @@ export function toggleTask(store, id, now = Date.now()) {
   const next = patchTask(store, id, { done: true, doneAt: now }, now);
   if (!t.repeat) return next;
   const due = nextRepeat(t.due, t.repeat, now);
-  const copy = { ...t, id: newId(now), due, done: false, doneAt: null, archived: false, createdAt: now, updatedAt: now, agent: null };
+  const copy = { ...t, id: newId(now), due, done: false, doneAt: null, archived: false, createdAt: now, updatedAt: now, agent: null, thread: null };
   copy.subtasks = t.subtasks.map((s) => ({ ...s, id: newId(now), done: false }));
   return { ...next, tasks: [copy, ...next.tasks] };
 }

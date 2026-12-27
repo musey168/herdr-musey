@@ -4,9 +4,10 @@
 // 数据存在 app home 的 data/musey-todo/tasks.json，不联网。
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { appHome, checking, theme, run, settings, readTextFile, writeTextFile, knownAgents, home, pickFolder, shared } from "herdr";
+import { appHome, checking, theme, run, settings, exec, readTextFile, writeTextFile, knownAgents, home, pickFolder, shared } from "herdr";
 import * as fs from "fs/promises";
 import { PLAN_STATUS_LABEL, formatPlanTime, importPlanAsTasks, normalizeHookPlan } from "./lib/plan.js";
+import { parseQueueResult, parseThreadsResult, queueArgs, shortThreadId } from "./lib/queue.js";
 import {
   emptyStore, normalizeStore, addTask, toggleTask, updateTask, archiveTask, deleteTask, moveTask,
   setAgent, groupsFor, counts, allTags, allProjects, parseQuickAdd, agentPrompt, dueLabel, PRIORITY_LABEL,
@@ -50,6 +51,11 @@ export default class Todo extends View {
     this.agents = []; // 能启动的 agent
     this.agentKey = null;
     this.agentFolder = null;
+    this.threads = null; // 可发话的 Codex 会话；null = 还没拉过
+    this.threadsBusy = false;
+    this.threadsError = null;
+    this.threadId = null; // 选中的会话
+    this.queueBusy = false; // 正在向已有会话发话
     this.saving = Promise.resolve();
     this.quick = InputState.new({ placeholder: "添加待办：明天 15:00 交报告 #工作 !高" });
     this.quick.on("change", (_e, cx) => cx.notify());
@@ -142,6 +148,7 @@ export default class Todo extends View {
     if (!t) return;
     this.open = id;
     this.error = null;
+    this.threadId = null;
     const input = (value, placeholder) => InputState.new({ value: value ?? "", placeholder });
     this.draft = {
       title: input(t.title, "标题"),
@@ -160,6 +167,7 @@ export default class Todo extends View {
       this.agentKey ??= this.agents[0]?.key ?? null;
       cx.notify();
     });
+    this.loadThreads(cx);
     cx.notify();
   }
 
@@ -226,6 +234,69 @@ export default class Todo extends View {
     cx.notify();
   }
 
+  // 拉取可发话的 Codex 会话：会话列表由 musey-codex 的脚本走官方 app-server 取。
+  loadThreads(cx) {
+    if (this.threadsBusy) return;
+    this.threadsBusy = true;
+    this.threadsError = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let parsed;
+      try {
+        const script = `${appHome()}/mods/musey-codex/lib/codex_sessions.py`;
+        const args = ["-u", script, "--app-home", appHome(), "--targets-json", "[]"];
+        parsed = parseThreadsResult(await exec("python3", args, { timeout: 15000 }));
+      } catch (e) {
+        parsed = parseThreadsResult(e);
+      }
+      this.threadsBusy = false;
+      this.threads = parsed.threads;
+      this.threadsError = parsed.error;
+      if (this.threadId && !this.threads.some((th) => th.id === this.threadId)) this.threadId = null;
+      cx.notify();
+    });
+  }
+
+  sendToThread(cx) {
+    const t = this.task();
+    if (!t || this.queueBusy) return;
+    const thread = this.threads?.find((x) => x.id === this.threadId);
+    if (!thread) { this.error = "先选一个 Codex 会话"; return cx.notify(); }
+    this.saveDraft(cx);
+    if (this.error) return cx.notify();
+    const fresh = this.task() ?? t;
+    let args;
+    try {
+      args = queueArgs(thread.id, agentPrompt(fresh));
+    } catch (e) {
+      this.error = String(e?.message ?? e);
+      return cx.notify();
+    }
+    this.queueBusy = true;
+    this.error = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let parsed;
+      try {
+        parsed = parseQueueResult(await exec("codex", args, { cwd: thread.cwd || home(), timeout: 20000 }));
+      } catch (e) {
+        parsed = parseQueueResult(e);
+      }
+      this.queueBusy = false;
+      if (!parsed.ok) {
+        this.error = parsed.error;
+        cx.notify();
+        return;
+      }
+      this.mutate((s) => updateTask(s, fresh.id, {
+        agent: { at: Date.now(), confirmed: false },
+        thread: { id: thread.id, name: thread.name },
+      }, Date.now()));
+      this.error = null;
+      cx.notify();
+    });
+  }
+
   confirmAgentDone(cx) {
     const t = this.task();
     if (!t) return;
@@ -260,11 +331,13 @@ export default class Todo extends View {
       .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => onClick(cx)).child(label);
   }
 
-  textButton(id, label, t, onClick, solid = false) {
+  textButton(id, label, t, onClick, solid = false, disabled = false) {
     return h_flex().id(id).h(26).px(9).flex_none().items_center().justify_center().rounded(7).text_size(11.5).cursor_pointer()
       .bg(solid ? t.solid : t.raised).text_color(solid ? t.solid_foreground : t.muted)
       .border_1().border_color(solid ? t.solid : t.border).hover((s) => s.opacity(0.85))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => onClick(cx)).child(label);
+      .when(disabled, (s) => s.opacity(0.45))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { if (!disabled) onClick(cx); }).child(label);
   }
 
   input(id, state, t, height = 30) {
@@ -450,6 +523,32 @@ export default class Todo extends View {
           .when(Boolean(task.agent) && !task.agent.confirmed, (el) => el
             .child(div().text_size(11).text_color(t.working).child("已经交给 agent 了。它说做完了之后，按这里确认："))
             .child(this.textButton("td-confirm", "确认完成这条待办", t, (cx) => this.confirmAgentDone(cx), true))))
+        .child(v_flex().gap(6).p(10).rounded(10).bg(t.raised)
+          .child(h_flex().gap(6).items_center()
+            .child(label("发给已有 Codex 会话"))
+            .child(div().flex_1())
+            .child(this.textButton("td-thread-refresh", this.threadsBusy ? "刷新中…" : "刷新", t, (cx) => this.loadThreads(cx), false, this.threadsBusy)))
+          .when(this.threadsBusy && !(this.threads?.length), (el) => el
+            .child(div().text_size(11).text_color(t.muted).child("正在拉取 Codex 会话…")))
+          .when(Boolean(this.threadsError), (el) => el
+            .child(div().text_size(11).text_color(t.ansi1).child(this.threadsError)))
+          .when(Boolean(this.threads?.length), (el) => el
+            .child(v_flex().id("td-thread-list").gap(4).max_h(180).overflow_y_scrollbar().children(this.threads.map((thread) => {
+              const on = this.threadId === thread.id;
+              return v_flex().id(`td-thread-${thread.id}`).gap(1).px(8).py(5).rounded(6).cursor_pointer()
+                .bg(on ? t.selected : t.background).border_1().border_color(on ? t.accent : t.border)
+                .hover((s) => s.bg(t.hover))
+                .on_click((_e, cx) => { this.threadId = thread.id; cx.notify(); })
+                .child(h_flex().gap(6).items_center()
+                  .child(div().flex_1().min_w(0).truncate().text_size(11.5).child(thread.name))
+                  .child(div().flex_none().text_size(10).text_color(t.dim).child(shortThreadId(thread.id))))
+                .child(div().min_w(0).truncate().text_size(10).text_color(t.dim).child(thread.cwd || "（未知目录）"));
+            }))))
+          .child(h_flex().gap(6).items_center()
+            .child(this.textButton("td-queue-send", this.queueBusy ? "发送中…" : "发到该会话", t, (cx) => this.sendToThread(cx), true, this.queueBusy))
+            .when(Boolean(task.thread), (el) => el
+              .child(div().min_w(0).truncate().text_size(10.5).text_color(t.dim)
+                .child(`上次发给：${task.thread.name || "未命名会话"} · ${shortThreadId(task.thread.id)}`)))))
         .child(h_flex().gap(6)
           .child(this.textButton("td-toggle", task.done ? "恢复未完成" : "标记完成", t, (cx) => { this.mutate((s) => toggleTask(s, task.id, Date.now())); cx.notify(); }))
           .child(this.textButton("td-archive", task.archived ? "取消归档" : "归档", t, (cx) => { this.mutate((s) => archiveTask(s, task.id, !task.archived, Date.now())); cx.notify(); }))
