@@ -68,6 +68,9 @@ export function check(bot) {
   return {
     schedule: parse(bot.schedule), catchUp: bot.catchUp == null ? 0 : duration(bot.catchUp),
     where: bot.where, agent: bot.agent, prompt: bot.prompt, about, keep,
+    // How long a run may last before tidy ends it (0: no limit). Kept as typed for the message.
+    timeout: bot.timeout == null || bot.timeout === "" ? 0 : duration(bot.timeout),
+    timeoutText: bot.timeout ?? "",
   };
 }
 
@@ -401,6 +404,7 @@ const quiet = new Map(); // settled()'s quiet, by terminal address
 let tidying = null;
 export async function tidy(bots) {
   const names = new Set(bots.map((b) => b.name)), now = Date.now();
+  const byName = new Map(bots.map((b) => [b.name, b]));
   if (!names.size) return;
   if (tidying) {
     if (now - tidying.at < 5 * 60_000) return;
@@ -423,6 +427,15 @@ export async function tidy(bots) {
       }
       const row = (shared("scheduler.history") ?? []).find((r) => r.id === k.labels?.["scheduler.run"] && r.terminal === k.address);
       if (row?.status !== "sent") continue; // not one still waiting for its prompt
+      // A run that outlives its schedule's timeout is ended: its terminal goes, and the row says why.
+      const limit = byName.get(row.bot)?.timeout;
+      if (limit && now - row.at >= limit) {
+        quiet.delete(k.address);
+        patch(row.id, { status: "failed", note: `timed out after ${byName.get(row.bot).timeoutText}` });
+        notify({ title: L("{0} timed out", row.bot), body: L("it ran longer than {0}", byName.get(row.bot).timeoutText), level: "error" });
+        if (!kept) await step(`hc kill ${k.address}`, () => hc(["kill", k.address]));
+        continue;
+      }
       // A row from before `turn` was kept counts from 0: any ended turn.
       const kids = terminals().filter((c) => c.parent === k.address);
       const s = settled(k, row.turn ?? 0, kids, quiet.get(k.address), now, calmOf(k, kids, now));

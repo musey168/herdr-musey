@@ -4,6 +4,36 @@ function numberOrNull(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** bl usage token-plan --output json：本月已用比例（0..100）、重置时间与是否有配额。 */
+export function parseTokenPlan(output) {
+  const text = String(output);
+  const end = text.lastIndexOf("}");
+  if (end < 0) return null;
+  let raw = null;
+  for (let start = text.lastIndexOf("{", end); start >= 0; start = text.lastIndexOf("{", start - 1)) {
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1));
+      if (isRecord(parsed)) {
+        raw = parsed;
+        break;
+      }
+    } catch {
+      // Warnings before the JSON can contain braces; try the next opening brace.
+    }
+  }
+  if (raw === null) return null;
+  const share = numberOrNull(raw.per1MonthPercentage);
+  return {
+    percent: share === null ? null : share * 100,
+    resetAt: numberOrNull(raw.per1MonthResetTime),
+    hasQuotaData: raw.hasQuotaData === true,
+  };
+}
+
 /** powermetrics 的 gpu_power：GPU 活跃度（%）与功耗（mW），缺了就是 null。 */
 export function parsePowermetrics(output) {
   const active = /GPU HW active residency:\s*([\d.]+)\s*%/.exec(output);

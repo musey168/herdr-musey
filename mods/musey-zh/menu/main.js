@@ -56,11 +56,18 @@ function items(p, git) {
       ];
     }
     case "tab":
-      return [
-        ["重命名", "tab.rename", { id: tg.id }],
-        ["新建标签页", "tab.new", { space: tg.space }],
-        ["关闭", "tab.close", { id: tg.id }],
-      ];
+      // 归档：Herdr 自带的 tab.settle——从标签栏收起来，但终端和 agent 继续跑。
+      {
+        const tab = spaces().flatMap((s) => s.tabs ?? []).find((c) => c.id === tg.id);
+        return [
+          ["重命名", "tab.rename", { id: tg.id }],
+          ["新建标签页", "tab.new", { space: tg.space }],
+          ...(tab?.settled
+            ? [["取消归档", "tab.unsettle", { id: tg.id }]]
+            : [["归档（隐藏但继续运行）", "tab.settle", { id: tg.id }]]),
+          ["关闭", "tab.close", { id: tg.id }],
+        ];
+      }
     case "space":
       return [
         ["重命名", "space.rename", { id: tg.id }],

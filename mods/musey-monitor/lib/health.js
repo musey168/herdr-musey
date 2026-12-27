@@ -4,6 +4,8 @@ export const USAGE_WARN = 85;
 export const USAGE_CRITICAL = 95;
 export const DISK_WARN = 90;
 export const DISK_CRITICAL = 95;
+export const QUOTA_WARN = 85;
+export const QUOTA_CRITICAL = 95;
 
 const RANK = { ok: 0, warn: 1, critical: 2 };
 
@@ -22,5 +24,22 @@ export function localHealth(input) {
     level = worst(level, levelFor(input.cpuPercent, USAGE_WARN, USAGE_CRITICAL));
   if (input.memPercent !== null && input.memPercent !== undefined)
     level = worst(level, levelFor(input.memPercent, USAGE_WARN, USAGE_CRITICAL));
+  return level;
+}
+
+export function tokenPlanHealth(percent) {
+  return percent === null || percent === undefined ? "ok" : levelFor(percent, QUOTA_WARN, QUOTA_CRITICAL);
+}
+
+export function overallHealth(input) {
+  let level = worst(input.localHealth, tokenPlanHealth(input.tokenPlanPercent));
+  if (
+    input.localError !== null ||
+    input.diskError !== null ||
+    input.tokenPlanError !== null ||
+    input.usageError !== null
+  ) {
+    level = worst(level, "warn");
+  }
   return level;
 }

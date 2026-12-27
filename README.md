@@ -1,17 +1,18 @@
 # herdr-musey
 
-Herdr.app 的自用 mod 套件：本机硬件监控、定时任务、自动标题、官方 mod 汉化克隆，
+Herdr.app 的自用 mod 套件：本机硬件监控、定时任务、待办、会话归档、自动标题、官方 mod 汉化克隆，
 配一套统一布局 `musey` 和一键安装脚本。
 
 ## 目录
 
 | 路径 | 作用 |
 |---|---|
-| `layouts/musey.json` | 统一布局：侧栏与顶栏走汉化克隆，右侧面板挂监控和定时任务 |
+| `layouts/musey.json` | 统一布局：侧栏与顶栏走汉化克隆，右侧面板挂监控、定时任务和待办 |
 | `keys.json` | `layout:musey` 段的键位 |
 | `install.sh` | 一键安装：mod、布局、键位、auto-title |
-| `mods/musey-monitor/` | 只监控这台 Mac：CPU、内存、交换、GPU、磁盘与储存空间构成 |
-| `mods/herdr-scheduler/` | 定时任务：面向 agent 的周期任务、历史、暂停、补跑、worktree |
+| `mods/musey-monitor/` | 本机硬件 + 阿里云 Token Plan：CPU、内存、交换、GPU、磁盘、配额与 7 天/5 小时用量 |
+| `mods/herdr-scheduler/` | 定时任务：cron / 每日 / 间隔、prompt 与脚本两类任务、历史、暂停、补跑、超时、worktree |
+| `mods/musey-todo/` | 待办：自然语言快速添加、优先级、标签、子任务、重复、搜索、归档、交给 agent |
 | `mods/musey-auto-title/` | 自动给终端标签改标题的 Herdr mod |
 | `mods/musey-quiet/` | 状态图标与界面件的本地定制 |
 | `mods/musey-zh/` | 官方 mod 的汉化克隆 |
@@ -54,6 +55,7 @@ HERDR_APP_HOME=/tmp/herdr-verify-layout herdr-app do layout.switch '{"name":"mus
 |---|---|---|
 | `mods/musey-monitor` | `musey-monitor` | 与源码里的 mod 名一致 |
 | `mods/herdr-scheduler` | `herdr-scheduler` | 上游目录名，布局、job 路径与图标路径都按它写死 |
+| `mods/musey-todo` | `musey-todo` | 与源码里的 mod 名一致 |
 | `mods/musey-auto-title` | `auto-title` | JS mod 与 Go 侧都写死了这个 id |
 | `mods/musey-quiet/*` | 同名 | `ziheng-pinwheel-*` |
 | `mods/musey-zh/*` | `musey-zh-<id>` | 汉化克隆，与官方 id 错开 |
@@ -80,17 +82,30 @@ herdr-app shot /tmp/herdr-musey-shot.png
 | 左侧栏上半 | `musey-zh-sheet-side` | 搜索或运行 / 空间 / 本机 |
 | 左侧栏下半 | `musey-zh-agents` | agent 列表与状态 |
 | 左侧栏底部 | `musey-zh-sheet-side` | 「设置」「添加机器」两行 |
-| 顶部标签栏 | `musey-zh-sheet-tabs` | 标签页 + 右上角四个按钮：文件 / 变更 / 监控 / 定时任务 |
-| 右侧面板 | `musey-zh-files` / `musey-zh-changes` / `musey-monitor` / `herdr-scheduler` | 文件 / 变更 / 本机硬件 / 定时任务 |
+| 顶部标签栏 | `musey-zh-sheet-tabs` | 标签页 + 右上角五个按钮：文件 / 变更 / 监控 / 定时任务 / 待办；归档（settle）的标签页收进「已归档 N」 |
+| 右侧面板 | `musey-zh-files` / `musey-zh-changes` / `musey-monitor` / `herdr-scheduler` / `musey-todo` | 文件 / 变更 / 本机硬件 / 定时任务 / 待办 |
 | 布局根节点 | `herdr-scheduler` headless 副本 | 面板收起时也继续触发到点的任务 |
 | 窗格标题 | `ziheng-pinwheel-pane` | 程序图标、目录、agent 状态 |
 | 右下角浮出 | `ziheng-pinwheel-toast` | 通知条 |
 
-监控只采这台 Mac 的系统数据，不连接其他服务器，也不需要 MiniMax 或阿里云凭据。
-CPU / 内存 / GPU 每 10 秒刷新，储存空间构成每 15 分钟刷新；面板离开窗口时不采样。
+监控只采这台 Mac 的系统数据，不连接其他服务器；阿里云 Token Plan 使用本机 `bl` 登录态读取配额与用量。
+CPU / 内存 / GPU 每 10 秒刷新，Token Plan 与用量统计每 5 分钟刷新，储存空间构成每 15 分钟刷新；面板离开窗口时不采样。
 
 定时任务运行在 Herdr.app 内，不需要常驻 daemon 或 launchd。Herdr 打开时，布局里的
 headless 副本会让到点任务继续运行；Herdr 关闭时不会运行。
+
+### 会话归档
+
+Herdr 自带的是 **settle**：右键标签页选「归档（隐藏但继续运行）」，标签页从标签栏收进
+「已归档 N」，终端和 agent 都还在跑，点开就回来（`tab.settle` / `tab.unsettle`）。
+它不释放内存。要「关掉进程、以后 resume」，社区另有 herdr-archive / herdr-sessions 一类 mod。
+
+### 待办
+
+数据在 `~/.config/herdr-app/data/musey-todo/tasks.json`。输入框支持一行写完：
+`明天 15:00 交报告 #工作 @客户 !高`（今天 / 明天 / 后天 / 周X / 下周X / M月D日 / HH:MM / N点 /
+每天 / 每周 / 每月 / #标签 / @项目 / !高 !中 !低）。任务详情里可以编辑、加子任务、设重复、
+归档、删除，或「新建 tab 交给 agent」——agent 做完要你按「确认完成」才算完成。
 
 ## 键位（`layout:musey` 段）
 
@@ -100,11 +115,12 @@ headless 副本会让到点任务继续运行；Herdr 关闭时不会运行。
 | `cmd-shift-g` | 右侧面板切到变更 |
 | `cmd-shift-h` | 右侧面板切到监控 |
 | `cmd-shift-a` | 右侧面板切到定时任务 |
+| `cmd-shift-t` | 右侧面板切到待办 |
 
 ## 卸载
 
 把 `~/.config/herdr-app/mods/` 下这些目录移到废纸篓：
-`musey-monitor`、`herdr-scheduler`、`auto-title`、`musey-zh-*`、`ziheng-pinwheel-*`。
+`musey-monitor`、`herdr-scheduler`、`musey-todo`、`auto-title`、`musey-zh-*`、`ziheng-pinwheel-*`。
 再移走 `~/.config/herdr-app/layouts/musey.json`。
 
 键位：把 `~/.config/herdr-app/keys.json` 里的 `layout:musey` 段删掉，或直接用安装前留下的
@@ -114,7 +130,7 @@ headless 副本会让到点任务继续运行；Herdr 关闭时不会运行。
 
 1. `herdr-app check <安装后的 mod 目录>` 通过；
 2. 真机打开 `musey` 布局并截图；
-3. 数据来自真实来源：监控读本机系统探测，定时任务读真实 job 与运行记录。
+3. 数据来自真实来源：监控读本机系统探测，定时任务读真实 job 与运行记录，待办读写真实 `tasks.json`。
 
 界面文案默认简体中文，技术术语保留英文。
 

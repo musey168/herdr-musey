@@ -4,21 +4,27 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { hc, exec, run, theme, settings, checking, setShared, spaces, pickFolder, props, appHome, home, knownAgents } from "herdr";
-import { load, tick, start, state, busy, running, setPaused, check, save, remove, roundsOf, historyDays, historyDay, current, setOverride, tidy, checkoutPath, drawing, shared, terminals, recentLog } from "./engine.js";
-import { describe, next, parse, keepDays, fold } from "./schedule.js";
+import { hc, run, theme, settings, checking, setShared, spaces, pickFolder, props, appHome, home, knownAgents } from "herdr";
+import { load, tick, start, state, busy, running, setPaused, check, save, remove, roundsOf, historyDays, historyDay, current, setOverride, tidy, checkoutPath, drawing, shared, terminals } from "./engine.js";
+import { describe, next, nextN, parse, keepDays, fold } from "./schedule.js";
 import { say, LANGUAGES } from "./i18n.js";
-import { scriptPrompt, editPrompt, updatePrompt } from "./prompt.js";
-import { VERSION, available, checkUpdate, bugReport, ISSUE_URL } from "./update.js";
+import { scriptPrompt, editPrompt } from "./prompt.js";
 
 const TICK = 5_000;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const SETTLE = 30_000; // no runs this soon after a load: a run of saves reloads the mod each time
-const REPEATS = [["daily", "Daily"], ["weekdays", "Weekdays"], ["days", "Days"], ["every", "Every"]];
+const REPEATS = [["daily", "Daily"], ["weekdays", "Weekdays"], ["days", "Days"], ["every", "Every"], ["cron", "Cron"]];
 const PLACES = [["background", "Background"], ["space", "Space"], ["worktree", "Worktree"]];
 const DAYS = [[1, "Mo"], [2, "Tu"], [3, "We"], [4, "Th"], [5, "Fr"], [6, "Sa"], [0, "Su"]];
 const pad2 = (n) => String(n).padStart(2, "0");
 const hm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+// A future time as "今天 09:00" / "明天 09:00" / "1/2 09:00".
+const stamp = (ms) => {
+  const d = new Date(ms), now = new Date();
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(now)) / 86_400_000);
+  return `${diff === 0 ? L("today") : diff === 1 ? L("tomorrow") : `${d.getMonth() + 1}/${d.getDate()}`} ${hm(d)}`;
+};
 // The text in the panel's language (shared "scheduler.lang", 简体中文 when unset). English is the key.
 const L = (key, ...args) => say(shared("scheduler.lang") ?? "zh", key, ...args);
 
@@ -51,17 +57,11 @@ export default class Scheduler extends View {
     this.output = null; // { id, text }: an ended run's screen, read back
     this.form = null; // the new or edit form's fields, while it is shown
     this.settings = false; // the settings page is shown
-    this.reported = false; // the bug report was copied, since the settings page opened
     this.past = null; // the All history page, while shown: { name, days (newest first, null while read), i, rows }
     this.guide = null; // the Add script page, while shown: { agents (installed, null while asked), agent, copied, shown (the prompt) }
-    this.update = null; // the Update page, while shown: the same as `guide`
+    this.query = InputState.new({ placeholder: L("Search schedules") });
+    this.query.on("change", (_e, cx) => cx.notify());
     cx.spawn(async (cx) => { this.loaded = await load(); cx.notify(); });
-    // A newer release (update.js): asked at most once a day, by whichever copy gets there first. Its
-    // setShared redraws every copy.
-    if (!checking()) {
-      cx.spawn(() => checkUpdate(shared, setShared));
-      cx.timer.every(3_600_000, (cx) => cx.spawn(() => checkUpdate(shared, setShared)));
-    }
     const loadedAt = Date.now();
     cx.timer.every(TICK, (cx) => {
       if (checking() || !this.bots || Date.now() - loadedAt < SETTLE) return; // `herdr-app check` must start nothing
@@ -139,11 +139,13 @@ export default class Scheduler extends View {
     this.form = {
       original: bot?.name ?? null, problem: null, code: Boolean(bot?.code), over: Boolean(over),
       ask: bot?.code ? this.asking(cx) : null, // its code is changed by an agent, not in the form
-      repeat: s.every != null ? "every" : s.daily != null ? "daily" : s.days ? "days" : "weekdays", days: s.days ?? [1],
+      repeat: s.cron != null ? "cron" : s.every != null ? "every" : s.daily != null ? "daily" : s.days ? "days" : "weekdays", days: s.days ?? [1],
       place: w.space != null ? "space" : w.worktree ? "worktree" : "background", space: w.space ?? "",
       rev: w.worktree?.branch != null ? "branch" : "commit", folder: w.worktree?.name,
       name: input(bot?.name, "dependency-check"), time: input(s.daily ?? s.weekdays ?? s.at ?? "09:00", "09:00"),
+      cron: input(s.cron ?? "*/5 * * * *", "*/5 * * * *"),
       every: input(s.every ?? "30m", "30m"), catchUp: input(r.catchUp, L("none, or 2h")), cwd: input(w.cwd, "~"),
+      timeout: input(r.timeout, L("none, or 30m")),
       about: input(r.about, L("optional: what this schedule is for")), keep: input(r.keepHistory, "30d"),
       repo: input(w.worktree?.repo, "~/code/my-repo"), ref: input(w.worktree?.commit ?? w.worktree?.branch, "origin/main"),
       agent: input((r.agent ?? []).join(" "), "claude --model haiku"),
@@ -180,13 +182,16 @@ export default class Scheduler extends View {
   // The form as a bot file's default export.
   entry() {
     const f = this.form, v = (state) => state.value().trim(), time = v(f.time);
-    const schedule = f.repeat === "every" ? { every: v(f.every) } : f.repeat === "days" ? { days: [...f.days].sort(), at: time } : { [f.repeat]: time };
+    const schedule = f.repeat === "every" ? { every: v(f.every) }
+      : f.repeat === "cron" ? { cron: v(f.cron) }
+      : f.repeat === "days" ? { days: [...f.days].sort(), at: time } : { [f.repeat]: time };
     const keep = v(f.keep) ? { keepHistory: v(f.keep) } : {};
     if (f.code) return { about: v(f.about), schedule, ...keep };
     return {
       ...(v(f.about) ? { about: v(f.about) } : {}),
       schedule,
       ...(v(f.catchUp) ? { catchUp: v(f.catchUp) } : {}),
+      ...(v(f.timeout) ? { timeout: v(f.timeout) } : {}),
       ...keep,
       where: f.place === "space" ? { space: f.space }
         : f.place === "worktree" ? { worktree: { repo: v(f.repo), [f.rev]: v(f.ref), ...(f.folder ? { name: f.folder } : {}) } }
@@ -213,7 +218,6 @@ export default class Scheduler extends View {
 
   page() {
     const t = theme();
-    if (this.update) return this.card(t, L("Update"), this.renderUpdate(t), (cx) => { this.update = null; cx.notify(); });
     if (this.guide) return this.card(t, L("Add script"), this.renderGuide(t), (cx) => { this.guide = null; cx.notify(); });
     if (this.settings) return this.card(t, L("Settings"), this.renderSettings(t), (cx) => { this.settings = false; cx.notify(); });
     if (this.form) return this.card(t, this.form.original ? L("Edit {0}", this.form.original) : L("New schedule"), this.renderForm(t), (cx) => { this.form = null; cx.notify(); });
@@ -304,56 +308,30 @@ export default class Scheduler extends View {
           .child(div().truncate().child(`→ ${dir}/jobs/<name>.js`))));
   }
 
-  // The Update page: an agent copies the new release over this mod (prompt.js, `updatePrompt`).
-  renderUpdate(t) {
-    const tag = available(shared("scheduler.update")) ?? "";
-    const text = updatePrompt(appHome().replace(home(), "~"), tag, VERSION, promptLanguage());
-    return v_flex().p(14).gap(12)
-      .child(div().text_size(13).child(L("herdr-scheduler {0} is out. You have v{1}.", tag, VERSION)))
-      .child(this.askCard(t, this.update, "update", text, { title: "Have an agent update it", tab: L("Update scheduler"), done: () => { this.update = null; },
-        note: "The agent reads the release, copies it over this mod and leaves your schedules in jobs/ alone." }));
-  }
-
   renderSettings(t) {
     const lang = shared("scheduler.lang") ?? "zh";
     return v_flex().p(14).gap(6)
       .child(div().text_size(11).font_semibold().text_color(t.dim).child(L("Language")))
-      .child(this.pills("s-lang", LANGUAGES, lang, t, (v) => setShared("scheduler.lang", v)))
-      .child(div().pt(12).text_size(11).font_semibold().text_color(t.dim).child(L("Report a bug")))
-      .child(div().text_size(11.5).text_color(t.muted).child(L("Copies the versions and the recent log, then opens a new GitHub issue to paste them into. Read it before you send it: the log can name your terminals, schedules and repositories.")))
-      .child(h_flex().child(h_flex().id("s-report").h(26).px(10).items_center().rounded(6).text_size(12).cursor_pointer()
-        .bg(t.raised).border_1().border_color(t.border).hover((st) => st.bg(t.hover))
-        .on_click((_e, cx) => cx.spawn(async (cx) => {
-          const v = await exec("herdr-app", ["--version"]).catch(() => null);
-          cx.write_to_clipboard(bugReport(v?.code === 0 ? v.stdout.trim() : "", await recentLog(40)));
-          cx.open_url(ISSUE_URL);
-          this.reported = true;
-          cx.notify();
-        }))
-        .child(L(this.reported ? "Copied. Paste it into the issue" : "Copy report and open GitHub"))));
+      .child(this.pills("s-lang", LANGUAGES, lang, t, (v) => setShared("scheduler.lang", v)));
   }
 
   // The panel: a header with a title (a back button when `back`), a scrolling body, and on the list
   // (no `back`) a footer with Settings, Add schedule and Add script, drawn like the rows at the foot of Herdr's sidebar.
   card(t, title, body, back) {
-    const tag = !back && available(shared("scheduler.update"));
     return v_flex().id("scheduler").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background)
       .border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .when(Boolean(back), (el) => el.child(this.button("back", "‹", t, back)))
         .child(div().flex_1().min_w(0).truncate().font_semibold().child(title))
         .when(!back && Boolean(this.bots), (el) => el
-          .child(div().text_size(11).text_color(t.dim).child(L(this.bots.length === 1 ? "{0} schedule" : "{0} schedules", this.bots.length))))
-        .when(Boolean(tag), (el) => el.child(h_flex().id("scheduler-update").h(22).px(8).flex_none().items_center().rounded(6).text_size(11.5)
-          .cursor_pointer().bg(t.selected).border_1().border_color(t.accent).hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => { this.update = this.asking(cx); cx.notify(); }).child(L("Update to {0}", tag)))))
+          .child(div().text_size(11).text_color(t.dim).child(L(this.bots.length === 1 ? "{0} schedule" : "{0} schedules", this.bots.length)))))
       .child(div().id("scheduler-body").flex_1().min_h(0).overflow_y_scrollbar().child(body))
       .when(!back, (el) => {
         const row = (id, icon, label, color, onClick) => h_flex().id(id).h(28).px(8).gap(9).items_center().rounded(8)
           .text_color(color).hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
           .on_click((_e, cx) => onClick(cx)).child(svg(`mods/herdr-scheduler/${icon}.svg`).size(14)).child(L(label));
         return el.child(v_flex().flex_none().px(8).pt(4).pb(8).border_t(1).border_color(t.border)
-          .child(row("scheduler-settings", "settings", "Settings", t.muted, (cx) => { this.settings = true; this.reported = false; cx.notify(); }))
+          .child(row("scheduler-settings", "settings", "Settings", t.muted, (cx) => { this.settings = true; cx.notify(); }))
           .child(row("scheduler-add", "plus", "Add schedule", t.dim, (cx) => this.edit(null, cx)))
           .child(row("scheduler-add-script", "script", "Add script", t.dim, (cx) => this.addScript(cx))));
       });
@@ -390,8 +368,12 @@ export default class Scheduler extends View {
         .child(div().size(16).flex_none().flex().items_center().justify_center().rounded_full().bg(bg).text_size(10).text_color(t.muted).child(String(n)))
         .child(div().text_size(13).font_medium().child(L(title))));
     // What the schedule comes to, as it is typed: "weekdays 09:00 · next run in 19:58:12".
-    let comes = null;
-    try { const p = parse(this.entry().schedule); comes = `${L(describe(p))} · ${L("next run in {0}", timer(next(p, Date.now())))}`; } catch {}
+    let comes = null, soon = [];
+    try {
+      const p = parse(this.entry().schedule);
+      comes = `${L(describe(p))} · ${L("next run in {0}", timer(next(p, Date.now())))}`;
+      soon = nextN(p, Date.now(), 3);
+    } catch {}
     return v_flex().p(14).gap(10)
       .when(!f.code, (el) => el.child(card(1, "What")
         .child(field("Name", input("f-name", f.name)))
@@ -403,10 +385,17 @@ export default class Scheduler extends View {
         .child(this.pills("f-repeat", named(REPEATS), f.repeat, t, (v) => { f.repeat = v; }, bg))
         .when(f.repeat === "days", (el) => el.child(this.pills("f-day", named(DAYS), f.days, t,
           (d) => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : [...f.days, d]; }, bg)))
-        .child(h_flex().gap(10)
+        .when(f.repeat === "cron", (el) => el.child(field("Cron (minute hour day month weekday)", input("f-cron", f.cron))))
+        .when(f.repeat !== "cron", (el) => el.child(h_flex().gap(10)
           .child(div().w(104).child(f.repeat === "every" ? field("Interval (5m, 2h, 1d)", input("f-every", f.every)) : field("Time (24h)", input("f-time", f.time))))
-          .when(f.repeat !== "every" && !f.code, (el) => el.child(div().flex_1().child(field("Catch up a missed run within", input("f-catchup", f.catchUp))))))
+          .when(f.repeat !== "every" && !f.code, (el) => el.child(div().flex_1().child(field("Catch up a missed run within", input("f-catchup", f.catchUp)))))))
         .when(Boolean(comes), (el) => el.child(div().text_size(11.5).text_color(t.muted).child(comes)))
+        .when(soon.length > 0, (el) => el.child(h_flex().gap(6).items_center()
+          .child(div().text_size(10.5).text_color(t.dim).child(L("Next three runs")))
+          .children(soon.map((at) => div().px(6).py(2).rounded(5).bg(bg).text_size(11).text_color(t.muted).child(stamp(at))))))
+        .when(!f.code, (el) => el.child(h_flex().gap(10)
+          .child(div().w(104).child(field("Timeout", input("f-timeout", f.timeout))))
+          .child(div().flex_1().child(hint("End a run that is still going after this long.")))))
         .child(div().w(104).child(field("Keep history", input("f-keep", f.keep)))))
       .when(!f.code, (el) => el.child(card(3, "Who and where")
         .child(v_flex().gap(6).child(label("Agent"))
@@ -538,10 +527,23 @@ export default class Scheduler extends View {
       .child(div().text_color(t.foreground).child(L("No schedules yet.")))
       .child(L("A schedule is one JS file. Press Add schedule to make one, or copy one from mods/herdr-scheduler/examples/ to mods/herdr-scheduler/jobs/ and edit it; it shows up here when saved."));
     const now = Date.now(), groups = { Schedules: [], Scripts: [], Paused: [] }, paused = shared("scheduler.paused") ?? {};
-    for (const b of this.bots) groups[paused[b.name] ? "Paused" : b.code ? "Scripts" : "Schedules"].push(b);
+    const q = (this.query?.value() ?? "").trim().toLowerCase();
+    const matches = (b) => !q || b.name.toLowerCase().includes(q) || (b.about ?? "").toLowerCase().includes(q);
+    for (const b of this.bots) if (matches(b)) groups[paused[b.name] ? "Paused" : b.code ? "Scripts" : "Schedules"].push(b);
     groups.Schedules.sort((a, b) => next(a.schedule, now) - next(b.schedule, now));
     const shown = Object.entries(groups).filter(([, bots]) => bots.length);
-    return v_flex().pb(8).child(this.timeline(t)).children(shown.flatMap(([name, bots]) => [
+    const allPaused = this.bots.every((b) => paused[b.name]);
+    const pauseAll = () => setShared("scheduler.paused", allPaused ? {} : Object.fromEntries(this.bots.map((b) => [b.name, true])));
+    return v_flex().pb(8)
+      .child(h_flex().px(14).pt(10).gap(8).items_center()
+        .child(div().flex_1().h(28).px(9).flex().items_center().rounded(7).border_1().border_color(t.input).bg(t.background)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.query).w_full().h_full().text_size(12)))
+        .child(h_flex().id("scheduler-pause-all").h(28).px(9).flex_none().items_center().rounded(7).text_size(11.5).cursor_pointer()
+          .bg(t.raised).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => { pauseAll(); cx.notify(); }).child(L(allPaused ? "Resume all" : "Pause all"))))
+      .child(this.timeline(t))
+      .when(shown.length === 0, (el) => el.child(div().p(14).text_size(12).text_color(t.muted).child(L("No schedules match."))))
+      .children(shown.flatMap(([name, bots]) => [
       ...(shown.length > 1 ? [h_flex().px(16).pt(12).pb(2).gap(6).text_size(10.5).font_semibold().text_color(t.dim)
         .child(L(name)).child(div().font_normal().child(String(bots.length)))] : [div().h(6)]),
       ...bots.map((b) => this.row(b, t)),

@@ -413,6 +413,13 @@
                           "content": {
                             "mod": "herdr-scheduler"
                           }
+                        },
+                        {
+                          "id": "todos",
+                          "type": "block",
+                          "content": {
+                            "mod": "musey-todo"
+                          }
                         }
                       ]
                     }

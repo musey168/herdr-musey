@@ -220,7 +220,9 @@ export default class Tabs extends View {
     const t = theme();
     if (this.menu) return this.renderMenu(t);
     const space = spaces().find(p => p.active);
-    const shown = space?.tabs ?? [];
+    // 归档（tab.settle）的标签页不在标签栏露出，收进「已归档」里；它还在后台跑。
+    const settled = (space?.tabs ?? []).filter(tab => tab.settled);
+    const shown = (space?.tabs ?? []).filter(tab => !tab.settled);
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes();
@@ -242,7 +244,7 @@ export default class Tabs extends View {
     }
     // 本地改动：监控 / 定时任务两个面板的按钮也由这一排画，
     // 和文件 / 变更 挨在一起、同一基线，不再单独占位导致错位。
-    const enabled = shared("workspace.panels") ?? ["files", "changes", "monitor", "scheduler"];
+    const enabled = shared("workspace.panels") ?? ["files", "changes", "monitor", "scheduler", "todos"];
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -254,7 +256,7 @@ export default class Tabs extends View {
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
     const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0);
-    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes").length * 32;
+    const iconWidths = enabled.filter(panel => ["files", "changes", "monitor", "scheduler", "todos"].includes(panel)).length * 32;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
@@ -367,6 +369,13 @@ export default class Tabs extends View {
         .when(hiddenLeft.length > 0, el => el.child(fade("left")))
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
+      .when(settled.length > 0, el => el.child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
+        .child(h_flex().id("tabs-archived").h(22).ml(4).px(7).gap(4).items_center().rounded(11).text_size(11.5).font_medium()
+          .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+          .accessibility_label(`已归档 ${settled.length} 个标签页`).tooltip("已归档（仍在后台运行）· 点击查看")
+          .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "musey-zh-sheet-tabs", kind: "popup", width: 220,
+            height: Math.min(310, settled.length * 31 + 10), props: { hidden: settled.map(tab => tab.id) } }))
+          .child(svg("mods/musey-todo/todo.svg").size(12)).child(`已归档 ${settled.length}`))))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
         .child(button("tab-new", svg("mods/musey-zh-workspace-chrome/plus.svg").size(15), "新建标签页", () => openOverlay({ mod: "musey-zh-new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
@@ -375,6 +384,7 @@ export default class Tabs extends View {
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "变更", "mods/musey-zh-changes/changes.svg")))
         .when(panelIcons && enabled.includes("monitor"), el => el.child(panelButton("monitor", "监控", "mods/musey-monitor/monitor.svg")))
         .when(panelIcons && enabled.includes("scheduler"), el => el.child(panelButton("scheduler", "定时任务", "mods/herdr-scheduler/clock.svg")))
+        .when(panelIcons && enabled.includes("todos"), el => el.child(panelButton("todos", "待办", "mods/musey-todo/todo.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "最小化", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "还原" : "最大化", () => run("window.maximize"), !windows, captionSize))
