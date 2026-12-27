@@ -3,7 +3,22 @@
 // 不连其他服务器；本机 10 秒、Token Plan 5 分钟、储存空间构成 15 分钟采样。
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, exec, home, layout, readTextFile, setShared, shared, theme, window } from "herdr";
+import {
+  agents,
+  appHome,
+  checking,
+  exec,
+  home,
+  layout,
+  panes,
+  readTextFile,
+  run,
+  setShared,
+  shared,
+  terminals,
+  theme,
+  window,
+} from "herdr";
 import { sampleTokenPlan, sampleUsageStats } from "./lib/aliyun.js";
 import { collectDiskBreakdown } from "./lib/disk.js";
 import {
@@ -35,11 +50,24 @@ import { TOOL_CODES } from "./lib/usage.js";
 
 const MOD = "musey-monitor";
 const LOCAL_INTERVAL_MS = 10_000;
+const CODEX_INTERVAL_MS = 3_000;
 const TOKEN_PLAN_INTERVAL_MS = 300_000;
 const DISK_INTERVAL_MS = 900_000;
 const TICK_MS = 2_000;
 const PANELS = ["files", "changes", "monitor", "scheduler", "todos"];
 const HEALTH_WORD = { ok: "正常", warn: "警告", critical: "严重" };
+const CODEX_WARN = 80;
+const CODEX_CRITICAL = 95;
+const CODEX_STATE_LABEL = {
+  starting: "启动中",
+  ready: "空闲",
+  working: "正在工作",
+  waiting: "等待中",
+  thinking: "思考中",
+  idle: "空闲",
+  blocked: "需要处理",
+  done: "已完成",
+};
 const DISK_LABEL = {
   documents: "文稿",
   applications: "应用程序",
@@ -72,6 +100,15 @@ const EMPTY_LOCAL = {
   gpuActivePercent: null,
   gpuPowerMw: null,
   health: "ok",
+};
+const EMPTY_CODEX = {
+  updatedAt: 0,
+  error: null,
+  activeTargets: 0,
+  focusedTerminal: null,
+  selectedTerminal: null,
+  sessions: [],
+  selected: null,
 };
 const EMPTY_DISK = { updatedAt: 0, error: null, name: "", totalBytes: 0, usedBytes: 0, freeBytes: 0, categories: [] };
 const EMPTY_TOKEN_PLAN = { updatedAt: 0, error: null, percent: null, resetAt: null, hasQuotaData: null };
@@ -141,14 +178,18 @@ const toolColor = (tool, t) =>
 export default class Monitor extends View {
   init(_props, cx) {
     this.local = null;
+    this.codex = null;
     this.disk = null;
     this.tokenPlan = null;
     this.usage = null;
     this.localAt = 0;
+    this.codexAt = 0;
+    this.codexSelectedTerminal = null;
     this.diskAt = 0;
     this.tokenPlanAt = 0;
     this.usageAt = 0;
     this.samplingLocal = false;
+    this.samplingCodex = false;
     this.samplingDisk = false;
     this.samplingTokenPlan = false;
     this.samplingUsage = false;
@@ -178,10 +219,12 @@ export default class Monitor extends View {
     if (!this.wasShown) {
       this.wasShown = true;
       this.localAt = 0;
+      this.codexAt = 0;
       this.tokenPlanAt = 0;
       this.usageAt = 0;
     }
     if (!this.samplingLocal && now - this.localAt >= LOCAL_INTERVAL_MS) this.sampleLocalNow(cx);
+    if (!this.samplingCodex && now - this.codexAt >= CODEX_INTERVAL_MS) this.sampleCodexNow(cx);
     if (!this.samplingDisk && now - this.diskAt >= DISK_INTERVAL_MS) this.sampleDiskNow(cx);
     if (!this.samplingTokenPlan && now - this.tokenPlanAt >= TOKEN_PLAN_INTERVAL_MS) this.sampleTokenPlanNow(cx);
     if (!this.samplingUsage && now - this.usageAt >= TOKEN_PLAN_INTERVAL_MS) this.sampleUsageNow(cx);
@@ -204,6 +247,68 @@ export default class Monitor extends View {
       const error = message(e);
       this.disk = this.disk ? { ...this.disk, error } : { ...EMPTY_DISK, error };
     }
+  }
+
+  async fetchCodex() {
+    const terminalByAddress = new Map(terminals().map((terminal) => [terminal.address, terminal]));
+    const paneById = new Map(panes().map((pane) => [pane.pane, pane]));
+    const targets = [];
+    for (const agent of agents()) {
+      if (String(agent.app ?? "").toLowerCase() !== "codex") continue;
+      if (terminalByAddress.get(agent.address)?.parent) continue;
+      targets.push({
+        terminal: agent.address,
+        focused: agent.focused,
+        title: agent.title,
+        cwd: paneById.get(agent.pane)?.cwd ?? null,
+        status: agent.status,
+      });
+    }
+
+    const focused = targets.find((target) => target.focused);
+    if (focused) this.codexSelectedTerminal = focused.terminal;
+    if (
+      this.codexSelectedTerminal &&
+      !targets.some((target) => target.terminal === this.codexSelectedTerminal)
+    ) {
+      this.codexSelectedTerminal = null;
+    }
+
+    if (targets.length === 0) {
+      this.codex = {
+        ...EMPTY_CODEX,
+        updatedAt: Date.now(),
+      };
+      return;
+    }
+
+    const script = `${appHome()}/mods/musey-monitor/lib/codex_context.py`;
+    const args = [
+      "-u",
+      script,
+      "--app-home",
+      appHome(),
+      "--targets-json",
+      JSON.stringify(targets),
+      "--selected-terminal",
+      this.codexSelectedTerminal ?? "",
+    ];
+    let result;
+    try {
+      result = await exec("python3", args, { timeout: 6000 });
+    } catch (error) {
+      throw new Error(message(error));
+    }
+    if (result.code !== 0) {
+      throw new Error((result.stderr || "").trim() || `python3 退出码 ${result.code}`);
+    }
+    const lines = result.stdout.trim().split(/\r?\n/);
+    const parsed = JSON.parse(lines[lines.length - 1] ?? "");
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.sessions)) {
+      throw new Error("Codex 上下文采集结果无效");
+    }
+    this.codex = parsed;
+    if (parsed.selectedTerminal) this.codexSelectedTerminal = parsed.selectedTerminal;
   }
 
   async fetchTokenPlan() {
@@ -230,6 +335,23 @@ export default class Monitor extends View {
     cx.spawn(async (cx) => {
       await this.fetchLocal();
       this.samplingLocal = false;
+      cx.notify();
+    });
+  }
+
+  sampleCodexNow(cx) {
+    this.samplingCodex = true;
+    this.codexAt = Date.now();
+    cx.spawn(async (cx) => {
+      try {
+        await this.fetchCodex();
+      } catch (error) {
+        const text = message(error);
+        this.codex = this.codex
+          ? { ...this.codex, error: text }
+          : { ...EMPTY_CODEX, updatedAt: Date.now(), error: text };
+      }
+      this.samplingCodex = false;
       cx.notify();
     });
   }
@@ -271,7 +393,16 @@ export default class Monitor extends View {
     this.usageAt = Date.now();
     cx.notify();
     cx.spawn(async (cx) => {
-      await Promise.all([this.fetchTokenPlan(), this.fetchUsage()]);
+      await Promise.all([
+        this.fetchCodex().catch((error) => {
+          const text = message(error);
+          this.codex = this.codex
+            ? { ...this.codex, error: text }
+            : { ...EMPTY_CODEX, updatedAt: Date.now(), error: text };
+        }),
+        this.fetchTokenPlan(),
+        this.fetchUsage(),
+      ]);
       this.refreshing = false;
       cx.notify();
     });
@@ -280,6 +411,7 @@ export default class Monitor extends View {
   render() {
     const t = theme();
     const local = this.local ?? EMPTY_LOCAL;
+    const codex = this.codex ?? EMPTY_CODEX;
     const disk = this.disk ?? EMPTY_DISK;
     const plan = this.tokenPlan ?? EMPTY_TOKEN_PLAN;
     const usage = this.usage ?? EMPTY_USAGE;
@@ -312,6 +444,7 @@ export default class Monitor extends View {
           .gap(8)
           .overflow_y_scrollbar()
           .child(this.localBlock(t, local, disk))
+          .child(this.codexBlock(t, codex))
           .child(this.tokenPlanBlock(t, plan, usage)),
       );
   }
@@ -389,6 +522,260 @@ export default class Monitor extends View {
       .rounded(3)
       .bg(t.raised)
       .child(div().h(6).rounded(3).bg(tone).w(`${pct.toFixed(1)}%`));
+  }
+
+  codexBlock(t, codex) {
+    const waiting = codex.updatedAt === 0 && (codex.error === null || codex.error === undefined);
+    const selected = codex.selected;
+    const sessions = Array.isArray(codex.sessions) ? codex.sessions : [];
+    const sourceLabel = !selected
+      ? null
+      : selected.source === "official"
+        ? codex.updatedAt - (selected.seenAt ?? 0) < 15_000
+          ? "实时"
+          : "上次记录"
+        : "日志记录";
+    const stateLabel = selected === null ? null : CODEX_STATE_LABEL[selected.state] ?? selected.state ?? "—";
+    const stateTone =
+      selected?.state === "working" || selected?.state === "thinking"
+        ? t.working
+        : selected?.state === "blocked"
+          ? t.blocked
+          : selected?.state === "done"
+            ? t.done
+            : t.dim;
+    const head = h_flex()
+      .items_center()
+      .gap(8)
+      .child(div().font_semibold().text_size(13).child("Codex 上下文"))
+      .when(selected !== null && selected !== undefined, (el) =>
+        el
+          .child(div().size(7).rounded(4).bg(stateTone))
+          .child(div().text_size(10.5).text_color(t.muted).child(stateLabel)),
+      )
+      .child(div().flex_1())
+      .when(sourceLabel !== null, (el) =>
+        el
+          .child(
+            div()
+              .px(6)
+              .py(2)
+              .rounded(6)
+              .bg(t.raised)
+              .text_size(10)
+              .text_color(selected?.source === "official" && sourceLabel === "实时" ? t.working : t.dim)
+              .tooltip(
+                selected?.source === "official"
+                  ? "来自 Codex 官方 statusline 快照"
+                  : "Codex 官方 statusline 尚未接入，当前读取本地会话记录",
+              )
+              .child(sourceLabel),
+          )
+          .when((selected?.usageAt ?? 0) > 0, (leaf) =>
+            leaf.child(div().text_size(10.5).text_color(t.dim).child(formatClock(selected.usageAt))),
+          ),
+      );
+
+    const emptyText =
+      codex.activeTargets > 0 ? "无法确认当前 Codex 会话" : "当前没有 Codex 会话";
+    const percent = selected?.usedPercent;
+    const percentLevel =
+      percent === null || percent === undefined
+        ? "ok"
+        : levelFor(percent, CODEX_WARN, CODEX_CRITICAL);
+    const tone = toneFor(percentLevel, t);
+    const usedText =
+      selected?.usedTokens === null || selected?.usedTokens === undefined
+        ? null
+        : formatTokens(selected.usedTokens);
+    const windowText =
+      selected?.contextWindow === null || selected?.contextWindow === undefined
+        ? null
+        : formatTokens(selected.contextWindow);
+    const remainingText =
+      selected?.remainingTokens === null || selected?.remainingTokens === undefined
+        ? null
+        : formatTokens(selected.remainingTokens);
+    const resetOnly =
+      selected !== null &&
+      selected !== undefined &&
+      selected.usedTokens === null &&
+      selected.resetAt !== null &&
+      selected.resetAt !== undefined;
+
+    return v_flex()
+      .id("monitor-codex-context")
+      .p(10)
+      .gap(7)
+      .rounded(8)
+      .bg(t.surface)
+      .border_1()
+      .border_color(t.border)
+      .child(head)
+      .when(codex.error !== null && codex.error !== undefined, (el) =>
+        el.child(this.stale(t, codex.error, codex.updatedAt)),
+      )
+      .when(waiting, (el) => el.child(div().text_size(11.5).text_color(t.dim).child("正在采集…")))
+      .when(!waiting && (selected === null || selected === undefined), (el) =>
+        el.child(div().text_size(11.5).text_color(t.dim).child(emptyText)),
+      )
+      .when(selected !== null && selected !== undefined, (el) =>
+        el
+          .when(!resetOnly, (card) =>
+            card
+              .child(
+                h_flex()
+                  .items_baseline()
+                  .justify_between()
+                  .gap(8)
+                  .child(
+                    h_flex()
+                      .items_baseline()
+                      .gap(6)
+                      .child(div().text_size(20).font_semibold().child(formatWholePercent(percent)))
+                      .child(div().text_size(10.5).text_color(t.dim).child("当前窗口")),
+                  )
+                  .child(
+                    div()
+                      .text_size(11.5)
+                      .text_color(t.foreground)
+                      .child(`${usedText ?? "—"} / ${windowText ?? "—"}`),
+                  ),
+              )
+              .when(percent !== null && percent !== undefined, (leaf) => leaf.child(this.meter(t, percent, tone)))
+              .when(
+                Array.isArray(selected.history) &&
+                  selected.history.length > 1 &&
+                  selected.contextWindow > 0,
+                (leaf) =>
+                  leaf.child(this.contextChart(t, selected.history, selected.contextWindow, tone)),
+              ),
+          )
+          .when(resetOnly, (card) =>
+            card
+              .child(div().text_size(15).font_semibold().child("刚完成上下文压缩"))
+              .child(div().text_size(11).text_color(t.dim).child("等待 Codex 记录下一次用量")),
+          )
+          .child(
+            h_flex()
+              .flex_wrap()
+              .gap(8)
+              .children(
+                [
+                  selected.model
+                    ? h_flex()
+                        .items_baseline()
+                        .gap(4)
+                        .flex_none()
+                        .child(div().text_size(11.5).text_color(t.foreground).child(selected.model))
+                        .when(selected.reasoning, (leaf) =>
+                          leaf.child(div().text_size(10.5).text_color(t.dim).child(selected.reasoning)),
+                        )
+                    : null,
+                  remainingText === null
+                    ? null
+                    : this.fact(t, "剩余", remainingText),
+                ].filter(Boolean),
+              ),
+          ),
+      )
+      .when(sessions.length > 1, (el) =>
+        el.child(
+          v_flex()
+            .gap(5)
+            .child(div().text_size(10.5).text_color(t.dim).child("Codex 会话"))
+            .child(
+              h_flex().flex_wrap().gap(5).children(
+                sessions.map((session) => {
+                  const active = !codex.focusedTerminal && session.threadId === selected?.threadId;
+                  const isFocused = session.terminal === codex.focusedTerminal;
+                  const chipTone =
+                    session.usedPercent === null || session.usedPercent === undefined
+                      ? t.dim
+                      : toneFor(levelFor(session.usedPercent, CODEX_WARN, CODEX_CRITICAL), t);
+                  return h_flex()
+                    .h(24)
+                    .px(7)
+                    .gap(5)
+                    .rounded(6)
+                    .flex_none()
+                    .items_center()
+                    .bg(active || isFocused ? t.hover : t.raised)
+                    .cursor_pointer()
+                    .hover((state) => state.bg(t.hover))
+                    .tooltip(
+                      `${session.title ?? "Codex"} · ${
+                        session.usedPercent === null || session.usedPercent === undefined
+                          ? "等待用量"
+                          : `${formatWholePercent(session.usedPercent)}`
+                      } · ${session.source === "official" ? "官方快照" : "日志记录"}`,
+                    )
+                    .on_click((_event, chipCx) => {
+                      if (session.terminal) run("agent.focus", { terminal: session.terminal });
+                      this.codexSelectedTerminal = session.terminal ?? null;
+                      this.codexAt = 0;
+                      chipCx.notify();
+                    })
+                    .child(div().size(6).rounded(3).bg(chipTone))
+                    .child(
+                      div()
+                        .max_w(128)
+                        .truncate()
+                        .text_size(10.5)
+                        .text_color(t.muted)
+                        .child(session.title || "Codex"),
+                    )
+                    .child(
+                      div()
+                        .text_size(10.5)
+                        .text_color(t.foreground)
+                        .child(
+                          session.usedPercent === null || session.usedPercent === undefined
+                            ? "—"
+                            : formatWholePercent(session.usedPercent),
+                        ),
+                    );
+                }),
+              ),
+            ),
+        ),
+      );
+  }
+
+  contextChart(t, points, contextWindow, tone) {
+    const visible = points
+      .filter((point) => typeof point?.used === "number" && Number.isFinite(point.used))
+      .slice(-24);
+    if (visible.length < 2 || !Number.isFinite(contextWindow) || contextWindow <= 0) return null;
+    const values = visible.map((point) => point.used);
+    const lowest = Math.min(...values);
+    const highest = Math.max(...values);
+    const spread = Math.max(highest - lowest, contextWindow * 0.01);
+    const height = (used) => Math.max(5, Math.min(28, Math.round(6 + ((used - lowest) / spread) * 22)));
+    const bars = visible.map((point, index) => {
+      const pointPercent = (point.used / contextWindow) * 100;
+      const pointTone =
+        index === visible.length - 1
+          ? tone
+          : toneFor(levelFor(pointPercent, CODEX_WARN, CODEX_CRITICAL), t);
+      return v_flex()
+        .h(28)
+        .w(8)
+        .flex_none()
+        .items_center()
+        .justify_end()
+        .child(div().w(6).h(height(point.used)).rounded(2).bg(pointTone));
+    });
+    return v_flex()
+      .gap(4)
+      .child(
+        h_flex()
+          .items_baseline()
+          .justify_between()
+          .child(div().text_size(10.5).text_color(t.dim).child("当前窗口走势"))
+          .child(div().text_size(9.5).text_color(t.dim).child(`最近 ${visible.length} 次采样`)),
+      )
+      .child(h_flex().h(28).items_end().gap(3).children(bars));
   }
 
   localBlock(t, local, disk) {
