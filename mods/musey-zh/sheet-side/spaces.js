@@ -1,11 +1,14 @@
-// Workspace spaces adapted from Herdr's shipped spaces mod. Worktrees sit under their checkout,
-// grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder.
+// Workspace spaces adapted from Herdr's shipped spaces mod, turned into a space tree:
+// worktrees sit under their checkout, and each space carries its agents below it.
+// A space's row shows agent counts (needs you / working / done) and folds its agents.
+// Grouped by machine when more than one is known. After a space's name, the repo
+// its first terminal is in now, only where unusual: branch, ahead/behind.
+// Click to switch, right-click for its menu, drag to reorder.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { agents, spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, setAgentOrder, watchFolder, window, checking, layoutOptions } from "herdr";
+import { AgentTree } from "./tree.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -134,6 +137,8 @@ export class SpaceList {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    try { this.agentFolded = new Set(JSON.parse(localStorage.getItem("tree.agents.folded") ?? "[]")); } catch { this.agentFolded = new Set(); }
+    this.tree = new AgentTree(cx, persist);
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
@@ -415,16 +420,25 @@ export class SpaceList {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors) {
     const rows = this.ordered(sp, ms);
+    const display = collapsed ? rows : this.liftBlocked(rows);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
       return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
     };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
-    // children, and machine headers, login notes and loading rows count too.
+    // children, and machine headers, login notes, loading rows and agent rows count too.
     this.activeAt = -1;
-    let before = 0;
-    const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
+    const out = [];
+    const order = []; // 代理上下顺序跟树里一致（agent.next / agent.prev / agent.select 用）
+    const emit = (r) => {
+      if (r.w.active) this.activeAt = out.length;
+      out.push(draw(r));
+      for (const a of this.tree.listFor(r.w.id)) order.push(a.address);
+      if (collapsed || this.agentFolded.has(r.w.id)) return;
+      out.push(...this.tree.rowsFor(r.w.id, t));
+    };
+    const remote = [...new Set([...display.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = ms.find(k => k.name === m)?.layout;
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
@@ -433,12 +447,13 @@ export class SpaceList {
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "加载中…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
-      this.activeAt = rows.findIndex(r => r.w.active);
-      return rows.map(draw);
+      for (const r of display) emit(r);
+      this.agentOrder = order;
+      return out;
     }
     const machineNames = [null, ...remote];
-    return machineNames.flatMap((m) => {
-      const mine = rows.filter((r) => (r.w.machine ?? null) === m);
+    for (const m of machineNames) {
+      const mine = display.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];
       const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
       const connected = !m || machine?.state === "connected";
@@ -481,7 +496,7 @@ export class SpaceList {
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/musey-zh-workspace-chrome/plus.svg").size(10))))
         .when(!collapsed, el => el.child(svg("mods/musey-zh-workspace-chrome/plus.svg").size(12)).child("在那里新建空间"));
-      if (!collapsed && rebuilt) { before += 1; return [head]; }
+      if (!collapsed && rebuilt) { out.push(head); continue; }
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
         .child(div().text_size(11).text_color(t.blocked).child("需要登录：请运行"))
@@ -491,12 +506,14 @@ export class SpaceList {
             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "已复制" : "复制")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
-      const first = folded ? -1 : mine.findIndex(r => r.w.active);
-      if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
-      before += items.length;
-      return items;
-    });
+      out.push(cell(head), ...guidance);
+      if (!folded) {
+        if (!mine.length) out.push(loading(m) ? loadingRow(m) : cell(empty));
+        else for (const r of mine) emit(r);
+      }
+    }
+    this.agentOrder = order;
+    return out;
   }
 
   // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
@@ -526,6 +543,76 @@ export class SpaceList {
       .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).truncate().tooltip(where).child(where)))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().child(`\u2191${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
+  }
+
+  // 有「需要你」agent 的 space（连同名下的 worktree）提到本机分组的最前面；其余保持原顺序。
+  liftBlocked(rows) {
+    const blocked = new Set(agents().filter((a) => a.status === "blocked").map((a) => a.space));
+    if (!blocked.size) return rows;
+    const fams = [];
+    for (const r of rows) {
+      if (r.tree && fams.length) fams[fams.length - 1].push(r);
+      else fams.push([r]);
+    }
+    const on = (f) => f.some((r) => blocked.has(r.w.id));
+    return [...fams.filter(on), ...fams.filter((f) => !on(f))].flat();
+  }
+
+  // A space's agent fold chevron; a plain spacer when the space has no agents.
+  agentChevron(t, w) {
+    if (!this.tree.has(w.id)) return div().w(12).flex_none();
+    const open = !this.agentFolded.has(w.id);
+    return div()
+      .id(`space-fold-${w.id}`)
+      .w(12)
+      .h(22)
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_center()
+      .rounded(4)
+      .text_color(t.dim)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(open ? "折叠代理" : "展开代理")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (open) this.agentFolded.add(w.id);
+        else this.agentFolded.delete(w.id);
+        this.save("tree.agents.folded", [...this.agentFolded]);
+        cx.notify();
+      })
+      .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none());
+  }
+
+  // Counts after a space's name: ● needs you, ▶ working, ✓ done. Click jumps to the most urgent agent.
+  // One agent's state already sits on its row right below, so the count only shows for a multi-agent
+  // space or when its agents are folded away.
+  agentChips(t, w) {
+    const list = this.tree.listFor(w.id);
+    if (!list.length || (list.length === 1 && !this.agentFolded.has(w.id))) return div().flex_none();
+    const c = this.tree.counts(w.id);
+    const items = [];
+    if (c.blocked) items.push(["blocked", "●", c.blocked, t.blocked]);
+    if (c.working) items.push(["working", "▶", c.working, t.muted]);
+    if (c.done) items.push(["done", "✓", c.done, t.done]);
+    if (!items.length) return div().flex_none();
+    return h_flex()
+      .flex_none()
+      .gap(4)
+      .items_center()
+      .text_size(10.5)
+      .cursor_pointer()
+      .tooltip("点一下跳到这个空间里最紧急的代理")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        const top = this.tree.listFor(w.id)[0];
+        if (top) run("pane.focus", { pane: top.pane });
+      })
+      .children(items.map(([st, glyph, n, color]) => h_flex().flex_none().items_center().gap(1).text_color(color ?? t.dim)
+        .child(div().child(glyph)).child(div().child(String(n)))));
   }
 
   row({ w, i, g, tree }, t, fill, fromIndex, sp) {
@@ -577,12 +664,14 @@ export class SpaceList {
         h_flex()
           .gap(9)
           .items_center()
+          .child(this.agentChevron(t, w))
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/musey-zh-workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().font_medium().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .child(this.agentChips(t, w)),
       );
   }
 
@@ -633,6 +722,14 @@ export class SpaceList {
       changed = true;
     }
     if (changed) setShared("space.colors", colors);
-    return this.grouped(t, collapsed, sp, ms, colors);
+    this.tree.prepare(collapsed);
+    const list = this.grouped(t, collapsed, sp, ms, colors);
+    if (collapsed) return list;
+    const pinned = this.tree.pinnedSection(t);
+    const shelf = this.tree.shelf(t);
+    setAgentOrder([...this.tree.pinned.map((a) => a.address), ...(this.agentOrder ?? [])]);
+    if (!pinned.length) return shelf.length ? [...list, ...shelf] : list;
+    if (this.activeAt >= 0) this.activeAt += pinned.length;
+    return [...pinned, ...list, ...shelf];
   }
 }
