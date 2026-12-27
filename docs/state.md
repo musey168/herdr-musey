@@ -62,6 +62,8 @@
 - herdr-core 模板（`~/.config/herdr-core/templates/`）：`reviewer`、`fix`、`test`、`release` ← `herdr-core/templates/`（`hc run <模板名>` 用）。
 - `~/.local/bin/herdr-auto-title`：`vendor/herdr-auto-title` 编译的 Go 二进制（`install.sh` 有 Go 时编）。
 - 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-monitor/…`）、`~/.config/herdr-app/shared.json`（`hooks.*`、`musey.archive`）。
+- Herdr 设置 `~/.config/herdr-app/settings.json`：外观 dark、浅色主题 `musey-light`、深色 `graphite`、字号 16、telemetry 关。
+- `~/.config/herdr-app/layouts/` 里另有 `main-edited.json`、`win98.json`、`terminals.json`，`themes/` 里另有 `atom-one-dark.json`、`win98.json` —— 旧实验残留，不在仓库。
 - 本机约定 `~/.config/herdr-app/AGENTS.local.md`：个人笔记，不在仓库。
 
 ## 不进仓库的
