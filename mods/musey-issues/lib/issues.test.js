@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   FLOW_LABEL,
   ageLabel,
@@ -108,4 +109,11 @@ test("ageLabel 输出中文时间", () => {
   assert.equal(ageLabel(now - 3 * 3600_000, now), "3 小时前");
   assert.equal(ageLabel(now - 2 * 86_400_000, now), "2 天前");
   assert.equal(ageLabel(0, now), "");
+});
+
+test("复制/打开链接的点击处理拿事件里新鲜的 cx，不捕获 render 时的 cx", () => {
+  const code = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(code, /\(cx\) =>\s*\n\s*this\.copy\(issue, cx\)/);
+  assert.match(code, /\(cx\) => \{\s*\n\s*if \(issue\.url\) cx\.open_url\(issue\.url\)/);
+  assert.doesNotMatch(code, /\(\) =>\s*\n\s*this\.copy\(issue, cx\)/);
 });
