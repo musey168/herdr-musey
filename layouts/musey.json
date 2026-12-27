@@ -404,6 +404,13 @@
                           }
                         },
                         {
+                          "id": "timeline",
+                          "type": "block",
+                          "content": {
+                            "mod": "musey-timeline"
+                          }
+                        },
+                        {
                           "id": "scheduler",
                           "type": "block",
                           "content": {
@@ -422,6 +429,13 @@
                           "type": "block",
                           "content": {
                             "mod": "musey-approvals"
+                          }
+                        },
+                        {
+                          "id": "issues",
+                          "type": "block",
+                          "content": {
+                            "mod": "musey-issues"
                           }
                         }
                       ]

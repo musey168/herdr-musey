@@ -337,16 +337,18 @@ export function notificationFor(event, agent, now = Date.now()) {
   const ts = Number(event.ts);
   if (Number.isFinite(ts) && ts > 0 && now - ts > NOTIFY_MAX_AGE_MS) return null; // 窗口关着时攒下的旧事件不补弹
   const payload = isObject(event.payload) ? event.payload : {};
+  // 标题带上 space 名，一眼知道是哪个 agent（Better Alerts 的做法）。
+  const where = agent && typeof agent.space_name === "string" ? agent.space_name.trim() : "";
   if (name === "Stop") {
     if (payload.stop_hook_active === true) return null; // Stop hook 续跑的那次，不是本轮真正结束
-    return { title: "Codex 本轮完成", body: cleanText(payload.last_assistant_message, 120), level: "info" };
+    return { title: where ? `Codex 本轮完成 · ${where}` : "Codex 本轮完成", body: cleanText(payload.last_assistant_message, 120), level: "info" };
   }
   if (name === "PermissionRequest") {
-    return { title: "Codex 需要你确认", body: cleanText(payload.tool_name, 120), level: "warning" };
+    return { title: where ? `Codex 需要你确认 · ${where}` : "Codex 需要你确认", body: cleanText(payload.tool_name, 120), level: "warning" };
   }
   if (name === "PostCompact") {
     const body = payload.trigger === "auto" ? "自动压缩" : payload.trigger === "manual" ? "手动压缩" : "";
-    return { title: "Codex 已压缩上下文", body, level: "info" };
+    return { title: where ? `Codex 已压缩上下文 · ${where}` : "Codex 已压缩上下文", body, level: "info" };
   }
-  return { title: "Codex 被中断", body: "", level: "info" };
+  return { title: where ? `Codex 被中断 · ${where}` : "Codex 被中断", body: "", level: "info" };
 }

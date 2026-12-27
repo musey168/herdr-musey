@@ -54,6 +54,8 @@ install_mod "$REPO/mods/musey-codex" musey-codex
 install_mod "$REPO/mods/herdr-scheduler" herdr-scheduler
 install_mod "$REPO/mods/musey-todo" musey-todo
 install_mod "$REPO/mods/musey-approvals" musey-approvals
+install_mod "$REPO/mods/musey-issues" musey-issues
+install_mod "$REPO/mods/musey-timeline" musey-timeline
 install_mod "$REPO/mods/musey-archive" musey-archive
 install_mod "$REPO/mods/musey-hooks" musey-hooks
 install_mod "$REPO/mods/musey-quick" musey-quick
