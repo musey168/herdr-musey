@@ -4,7 +4,8 @@
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { checking, closeOverlay, exec, home, props, run, setShared, shared, settings, theme, window } from "herdr";
+import { checking, closeOverlay, exec, hc, home, props, run, setShared, shared, settings, theme, window } from "herdr";
+import { isNeedsYou, questionOf } from "./lib/alerts.js";
 import {
   QUEUE_KEY,
   addItem,
@@ -51,6 +52,26 @@ export default class Notify extends View {
     const now = Date.now();
     const item = itemFromProps(p, now);
     if (!item.id) return;
+    const terminal =
+      item.action?.name === "agent.focus" && typeof item.action.args?.terminal === "string" ? item.action.args.terminal : null;
+    // Herdr 自己发的「needs you」提醒没有正文：读终端屏幕，把它正在问的那句补进 body。
+    if (isNeedsYou(item.title) && !item.body && terminal && !checking()) {
+      cx.spawn(async () => {
+        let body = "";
+        try {
+          const r = await hc(["read", terminal, "--lines", "60"]);
+          if (r.code === 0) body = questionOf(r.stdout) ?? "";
+        } catch {
+          body = "";
+        }
+        this.commit({ ...item, body: body || item.body }, now, cx);
+      });
+      return;
+    }
+    this.commit(item, now, cx);
+  }
+
+  commit(item, now, cx) {
     setShared(QUEUE_KEY, addItem(pruneItems(readQueue(), now), item));
     const w = window();
     if (w && (!w.active || !w.visible)) this.notifySystem(item, cx);

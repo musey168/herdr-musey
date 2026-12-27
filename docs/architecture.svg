@@ -86,7 +86,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK S
 <rect class="chip" x="268" y="228" width="424" height="40" rx="9"/>
 <rect class="tag" x="276" y="235" width="92" height="26" rx="6"/>
 <text x="322" y="252.5" class="tn" text-anchor="middle">面板即 mod</text>
-<text x="378" y="252.5" class="td">15 个 JS mod 热加载：监控 / 会话 / 待办 / 定时 / 归档 / 审批</text>
+<text x="378" y="252.5" class="td">16 个 JS mod 热加载：监控 / 会话 / 时间线 / 待办 / 定时 / 待答 / Issues / 归档</text>
 
 <rect class="chip" x="268" y="276" width="424" height="40" rx="9"/>
 <rect class="tag" x="276" y="283" width="92" height="26" rx="6"/>

@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "时间线",
+  "palette": [
+    {
+      "title": "打开时间线",
+      "command": "layout.select",
+      "args": { "stack": "panel-body", "child": "timeline" },
+      "words": "timeline 时间线 prompt 记录 历史 面板",
+      "group": "Musey"
+    }
+  ]
+}

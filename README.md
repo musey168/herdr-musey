@@ -1,6 +1,6 @@
 # musey-workbench
 
-musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex 会话、定时任务、待办、审批收件箱、会话归档、中文界面，以及可一键还原的 Codex 配置。
+musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex 会话、时间线、定时任务、待办、待答收件箱、Issues、会话归档、中文界面，以及可一键还原的 Codex 配置。
 
 ![musey-workbench 架构图](docs/architecture.svg)
 
@@ -14,7 +14,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 
 对应架构图里的 1–5：
 
-1. **读数据** — `musey-monitor` 每 10 秒读本机（CPU / 内存 / GPU / 磁盘 / 储存空间构成），3 秒读 Codex 当前上下文，5 分钟读阿里云 Token Plan 配额与用量，30 分钟跑一次 `codex doctor --json`（Codex 健康）；`musey-codex` 读常驻 helper 写的会话快照（`codex app-server` 的 `thread/list`）；`musey-hooks` 消费 `data/musey-hooks/events.jsonl`；`herdr-scheduler` 按 `jobs/*.js` 触发；`musey-todo` 读 `data/musey-todo/tasks.json`；`musey-approvals` 读 `data/musey-approvals/pending/`。
+1. **读数据** — `musey-monitor` 每 10 秒读本机（CPU / 内存 / GPU / 磁盘 / 储存空间构成），3 秒读 Codex 当前上下文，5 分钟读阿里云 Token Plan 配额与用量，30 分钟跑一次 `codex doctor --json`（Codex 健康）；`musey-codex` 读常驻 helper 写的会话快照（`codex app-server` 的 `thread/list`）；`musey-hooks` 消费 `data/musey-hooks/events.jsonl`；`musey-timeline` 也读 `events.jsonl`（按 prompt 的时间线）；`herdr-scheduler` 按 `jobs/*.js` 触发；`musey-todo` 读 `data/musey-todo/tasks.json` 和聚焦目录的 `TODO.md`；`musey-approvals` 读 `data/musey-approvals/pending/` 和 `hooks.sessions`（Codex 的提问）；`musey-issues` 用 `gh` 读当前 repo 的 open issues。
 2. **派活** — 会话面板 / 待办 / 终端右键菜单用 `codex queue` 把话发到已有会话，或新开 tab 跑 `codex resume`；MCP `musey` 的 `codex_queue` 是同一件事的 agent 入口。
 3. **交结果** — Codex 的 14 个 hook 事件经 `event-bridge.js` 写进 `events.jsonl`，`musey-hooks` 常驻消费 → 写 `hooks.sessions` / `hooks.usage` / `hooks.plan` 共享状态、发通知、`SessionEnd` 自动归档；`PermissionRequest` 由 `event-bridge.js` 等审批收件箱的决定再回给 Codex。
 4. **提醒你** — 应用内通知（右上角，`musey-notify`）、离开窗口时的 macOS 系统通知、Dock 角标（blocked 优先，其次 done）、命令面板、`cmd-alt-n` 快速加待办浮层。
@@ -33,7 +33,9 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 | `mods/musey-codex/` | Codex 会话：本机全部 Codex 会话（含没开在 Herdr 里的），常驻 helper 快照，可跳转 / resume / 发话 / 归档，运行中的会话显示当前计划进度 |
 | `mods/herdr-scheduler/` | 定时任务：每天 / 每周 / 间隔 / cron，跑 prompt 或脚本，带历史、暂停、补跑、超时 |
 | `mods/musey-todo/` | 待办：你自己的待办清单——自然语言添加、优先级、标签、子任务、重复、搜索，还能开个 tab 交给 agent 做 |
-| `mods/musey-approvals/` | 审批收件箱：Codex 请求确认时在这里点允许 / 拒绝（`PermissionRequest` hook 桥）；YOLO 模式不会触发 |
+| `mods/musey-approvals/` | 待答收件箱：Codex 以提问结束一个 turn 时直接在这里回答（`hc send` 发回终端），请求确认时点允许 / 拒绝（`PermissionRequest` hook 桥）；YOLO 模式不会触发审批 |
+| `mods/musey-issues/` | Issues：当前 repo 的 GitHub open issues（`gh` 读，按 进行中 / 可开始 / 被阻塞 分组），可展开正文、起 agent、复制给 agent、在 GitHub 打开；只读，不改 GitHub |
+| `mods/musey-timeline/` | 时间线：当前聚焦的 Codex 会话按 prompt 列出用时、输出 token、改的文件、跑的命令和回复开头；数据来自 `data/musey-hooks/events.jsonl` |
 | `mods/musey-archive/` | 会话归档：记录目录、命令和会话 id，关掉终端，之后恢复并 resume |
 | `mods/musey-hooks/` | Codex hooks 事件：消费 `data/musey-hooks/events.jsonl`，发通知、更新 `hooks.*` 共享状态，并在 `SessionEnd` 时自动归档会话 |
 | `mods/musey-auto-title/` | 终端标签自动改名；Go 源码在 `vendor/herdr-auto-title/`，安装时现编 |
@@ -52,7 +54,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 
 ## 面板
 
-顶栏右上角有七个按钮：文件、变更、监控、会话、定时任务、待办、审批。`layout:musey` 段里的快捷键：
+顶栏右上角有九个按钮：文件、变更、监控、会话、时间线、定时任务、待办、待答、Issues。`layout:musey` 段里的快捷键：
 
 | 键 | 面板 |
 | --- | --- |
@@ -60,14 +62,16 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
 | `cmd-shift-g` | 变更 |
 | `cmd-shift-h` | 监控 |
 | `cmd-shift-c` | 会话 |
+| `cmd-shift-e` | 时间线 |
 | `cmd-shift-a` | 定时任务 |
 | `cmd-shift-t` | 待办 |
-| `cmd-shift-b` | 审批 |
+| `cmd-shift-b` | 待答 |
+| `cmd-shift-i` | Issues |
 | `cmd-alt-n` | 快速加待办浮层（全局，来自 `musey-quick/keys.json`） |
 
 ## 全局入口与终端动作
 
-- 命令面板（`cmd-shift-p`）能搜到：打开文件 / 变更 / 监控 / Codex 会话 / 定时任务 / 待办 / 审批收件箱，以及「新建待办」。
+- 命令面板（`cmd-shift-p`）能搜到：打开文件 / 变更 / 监控 / Codex 会话 / 时间线 / 定时任务 / 待办 / 待答收件箱 / Issues，以及「新建待办」。
   面板项用 `layout.select` 切到 `panel-body` 对应子项（和上面的面板快捷键一致），「新建待办」用
   `mod.open musey-quick` 开浮层。
 - 快速加待办：`cmd-alt-n` 或命令面板「新建待办」打开浮层，写 `明天 15:00 交报告 #工作 @客户 !高` 回车即可。
@@ -93,6 +97,9 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、Codex �
   同一条通知交给 `~/Applications/Herdr Notify.app` 发到通知中心：显示为「Herdr 通知」+ Herdr 图标，
   点击会激活 Herdr 并执行同样的 action（例如聚焦到那个 agent）。同一 agent 的新提醒用 group 替换旧提醒；
   在应用内点掉对应通知时会一并清掉系统通知。`settings.json` 的 `sounds.enabled` 打开时系统通知带提示音。
+- **通知里带上它说了什么**：`musey-hooks` 的标题带 space 名（`Codex 本轮完成 · <space>`），正文是回复开头；
+  Herdr 自己发的「needs you」提醒没有正文，`musey-notify` 会读一眼那个终端的屏幕（`hc read`），
+  把它正在问的那句话补进正文（抄了 `munza/herdr-mods` 的 better-alerts 做法）。
 - **安装**：`install.sh` 把 Homebrew 的 `terminal-notifier` 复制成那个自定义 app（独立 bundle id
   `com.musey.herdr-notify`，只在不存在时创建——重签会重置 macOS 的通知权限）；没装 `terminal-notifier`
   时退回 `/usr/bin/osascript`，通知会显示为「脚本编辑器」。第一次发通知时 macOS 会问是否允许，
@@ -128,11 +135,19 @@ Codex 健康（`codex doctor --json`）30 分钟一次；面板不在窗口里�
 标题栏把「我的待办」和「Codex 正在做」分开显示，不会再把自动计划误报成 0 条待办。
 你的待办存 `~/.config/herdr-app/data/musey-todo/tasks.json`；`mcp__musey__todo_add` 写入后靠 `watchFolder` 自动刷新。
 
-## 审批收件箱
+项目自己的 `TODO.md`（也认 `todo.md` / `TODO` / `TODO.txt` / `docs/TODO.md`）会作为建议出现在待办面板顶部：
+列的是还没进待办的未完成条目，点「加入待办」逐条加入或「全部加入」；待办勾上 / 取消时，`TODO.md` 里同名的 checkbox 行跟着勾上 / 取消。
+只看当前聚焦终端的目录（换成别的目录就自动换文件），15 秒重读一次。
 
-Codex 请求确认（`PermissionRequest`）时，`event-bridge.js` 把请求写进 `~/.config/herdr-app/data/musey-approvals/pending/`，
-右侧「审批」面板列出来，点「允许」或「拒绝」后 hook 把决定回给 Codex；120 秒不点就删掉 pending，退回 Codex 自己的确认框。
-做过的决定记在 `history.jsonl`。当前 Codex 是 YOLO（`approval_policy = never`）时不会产生审批请求，这个面板会一直空着。
+## 待答收件箱
+
+右侧「待答」面板收两样东西：
+
+- **提问**：Codex 一个 turn 以纯文本提问结束时（`hooks.sessions` 里 `last_event` 是 `Stop` 且 `last_message` 以 `?`/`？` 结尾），
+  列成卡片；在卡片里输入答案回车（或点「发送」），用 `hc send` 发回那个终端，卡片随后消失。24 小时以前的旧提问不显示。
+- **审批**：Codex 请求确认（`PermissionRequest`）时，`event-bridge.js` 把请求写进 `~/.config/herdr-app/data/musey-approvals/pending/`，
+  这里列出来，点「允许」或「拒绝」后 hook 把决定回给 Codex；120 秒不点就删掉 pending，退回 Codex 自己的确认框。
+  做过的决定记在 `history.jsonl`。当前 Codex 是 YOLO（`approval_policy = never`）时不会产生审批请求。
 
 定时任务就是 `mods/herdr-scheduler/jobs/` 下的一个 JS 文件，面板上点「新建定时任务」会替你写；
 字段说明看 `mods/herdr-scheduler/examples/`。它跑在 Herdr.app 里，没有常驻服务，Herdr 关掉就不跑；
@@ -169,7 +184,7 @@ PreModelRequest / PostModelRequest`），把精简后的事件追加到 `~/.conf
 `GIT_AUTHOR_*` / `GIT_COMMITTER_*` 这类临时改身份的东西就 deny（commit message 里只是提到这些词不算）。
 GitHub 按邮箱认作者，写错会多出陌生 contributor。
 
-`mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（终端已聚焦或 Herdr 已提醒时不重复），
+`mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（终端已聚焦或 Herdr 已提醒时不重复；标题带 space 名），
 session 状态记录最近 prompt、压缩状态、subagent 和最近工具（工具活动最多每 2 秒写一次 shared，避免频繁重绘），并把 session、
 逐请求 token 用量（含 `PreModelRequest` 配对出的耗时）和 `update_plan` 计划写到 `hooks.sessions` /
 `hooks.usage` / `hooks.plan` / `hooks.plans`（按会话各存一份）。监控的「Codex 上下文」卡显示「Codex 累计用量」（本机全部会话的 token 累计，来自 Codex hooks）；

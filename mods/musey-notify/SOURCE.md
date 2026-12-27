@@ -18,3 +18,6 @@
   复制成 `~/Applications/Herdr Notify.app`（自己的 bundle id `com.musey.herdr-notify`、
   名字「Herdr 通知」和 Herdr 图标），点击时用 `-activate` 回 Herdr、用 `-execute` 执行
   `herdr-app do <action>`。没装时退回 `/usr/bin/osascript`（通知显示为「脚本编辑器」）。
+- **munza/herdr-mods 的 better-alerts**（Apache-2.0，© munza）：
+  「needs you 提醒没正文时读屏幕补上它问的那句话」的思路和取问句的小解析
+  （`questionOf`，源自其 `words.js` 的 `question()`），见 `lib/alerts.js`。
