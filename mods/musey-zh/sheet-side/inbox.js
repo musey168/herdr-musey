@@ -281,18 +281,8 @@ export class InboxView {
       const shown = this.settledOpen ? settled : settled.filter((r) => r.lead?.focused);
       for (const r of shown) shelves.push(this.settledRow(t, r, ctx));
     }
-    // 固定在侧栏最底部：其他机器（连不上的留一行，不然它上面的 space 全不见了还不知道为什么）、已归档。
-    const bottom = [];
-    for (const m of ctx.machines ?? []) {
-      if (!m.name || !m.state || m.state === "connected" || m.state === "loading") continue;
-      bottom.push(h_flex().h(28).px(8).gap(8).flex_none().items_center().text_size(11.5).text_color(t.dim)
-        .child(svg("mods/workspace-chrome/server.svg").size(13).flex_none())
-        .child(div().flex_1().min_w(0).truncate().child(m.name))
-        .child(div().child(ctx.stateText?.[m.state] ?? m.state)));
-    }
-    // 已归档永远是最后一个。
-    bottom.push(...tree.shelf(t));
-    this.bottomRows = bottom;
+    // 固定在侧栏最底部：已归档永远在最后一个。
+    this.bottomRows = tree.shelf(t);
 
     out.push(...shelves);
 
