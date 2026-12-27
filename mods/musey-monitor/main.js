@@ -21,6 +21,7 @@ import {
 } from "herdr";
 import { sampleTokenPlan, sampleUsageStats } from "./lib/aliyun.js";
 import { collectDiskBreakdown } from "./lib/disk.js";
+import { formatHookUsage } from "./lib/hook-usage.js";
 import {
   formatBucketLabel,
   formatBytes,
@@ -415,6 +416,7 @@ export default class Monitor extends View {
     const disk = this.disk ?? EMPTY_DISK;
     const plan = this.tokenPlan ?? EMPTY_TOKEN_PLAN;
     const usage = this.usage ?? EMPTY_USAGE;
+    const hookUsage = shared("hooks.usage");
     const localLevel = healthFor(local, disk);
     const health = overallHealth({
       localHealth: localLevel,
@@ -444,7 +446,7 @@ export default class Monitor extends View {
           .gap(8)
           .overflow_y_scrollbar()
           .child(this.localBlock(t, local, disk))
-          .child(this.codexBlock(t, codex))
+          .child(this.codexBlock(t, codex, hookUsage))
           .child(this.tokenPlanBlock(t, plan, usage)),
       );
   }
@@ -524,10 +526,11 @@ export default class Monitor extends View {
       .child(div().h(6).rounded(3).bg(tone).w(`${pct.toFixed(1)}%`));
   }
 
-  codexBlock(t, codex) {
+  codexBlock(t, codex, hookUsage = null) {
     const waiting = codex.updatedAt === 0 && (codex.error === null || codex.error === undefined);
     const selected = codex.selected;
     const sessions = Array.isArray(codex.sessions) ? codex.sessions : [];
+    const hookUsageText = formatHookUsage(hookUsage);
     const sourceLabel = !selected
       ? null
       : selected.source === "official"
@@ -678,6 +681,15 @@ export default class Monitor extends View {
                 ].filter(Boolean),
               ),
           ),
+      )
+      .when(hookUsageText !== null, (el) =>
+        el.child(
+          div()
+            .text_size(10.5)
+            .text_color(t.dim)
+            .tooltip("来自本地 Codex hooks（PostModelRequest）的跨会话累计")
+            .child(hookUsageText),
+        ),
       )
       .when(sessions.length > 1, (el) =>
         el.child(

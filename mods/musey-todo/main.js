@@ -4,8 +4,9 @@
 // 数据存在 app home 的 data/musey-todo/tasks.json，不联网。
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { appHome, checking, theme, run, settings, readTextFile, writeTextFile, knownAgents, home, pickFolder } from "herdr";
+import { appHome, checking, theme, run, settings, readTextFile, writeTextFile, knownAgents, home, pickFolder, shared } from "herdr";
 import * as fs from "fs/promises";
+import { PLAN_STATUS_LABEL, formatPlanTime, importPlanAsTasks, normalizeHookPlan } from "./lib/plan.js";
 import {
   emptyStore, normalizeStore, addTask, toggleTask, updateTask, archiveTask, deleteTask, moveTask,
   setAgent, groupsFor, counts, allTags, allProjects, parseQuickAdd, agentPrompt, dueLabel, PRIORITY_LABEL,
@@ -110,6 +111,20 @@ export default class Todo extends View {
       if (created && created.due == null && (this.view === "today" || this.view === "upcoming")) this.view = "all";
       if (created && created.due != null && this.view === "archived") this.view = "today";
     } catch (e) { this.error = String(e.message ?? e); }
+    cx.notify();
+  }
+
+  importPlan(cx) {
+    if (!this.store) return;
+    const result = importPlanAsTasks(this.store, shared("hooks.plan"), Date.now());
+    if (result.added === 0) {
+      this.error = "这个计划没有可导入的新步骤（已完成或已存在）";
+      return cx.notify();
+    }
+    this.mutate(() => result.store);
+    // 导入的待办没有日期，今天/即将到来里看不到——切到全部。
+    if (this.view === "today" || this.view === "upcoming") this.view = "all";
+    this.error = null;
     cx.notify();
   }
 
@@ -263,6 +278,7 @@ export default class Todo extends View {
     const groups = groupsFor(this.store, this.view, { now, query: this.search.value(), tag: this.tag, project: this.project });
     const tags = allTags(this.store), projects = allProjects(this.store);
     const hint = this.quickHint(now);
+    const plan = normalizeHookPlan(shared("hooks.plan"));
     return v_flex().flex_1().min_h(0)
       // 视图切换
       .child(h_flex().px(12).pt(10).gap(4).flex_wrap().children(VIEWS.map(([key, label]) => {
@@ -293,6 +309,7 @@ export default class Todo extends View {
           .bg(this.project === p ? t.selected : t.raised).text_color(this.project === p ? t.foreground : t.muted)
           .on_click((_e, cx) => { this.project = this.project === p ? "" : p; cx.notify(); }).child(`@${p}`)))))
       .when(Boolean(this.error), (el) => el.child(div().px(14).pt(6).text_size(11.5).text_color(t.ansi1).child(this.error)))
+      .when(plan !== null, (el) => el.child(this.planBlock(plan, t)))
       // 列表
       .child(div().id("todo-list").flex_1().min_h(0).mt(6).overflow_y_scrollbar()
         .when(groups.length === 0, (el) => el.child(this.empty(t)))
@@ -301,6 +318,27 @@ export default class Todo extends View {
             .child(g.title).child(div().font_normal().child(String(g.tasks.length))),
           ...g.tasks.map((task) => this.row(task, t)),
         ])));
+  }
+
+  // Codex hooks 里 update_plan 的最新计划：只读展示，可一键导入为待办。
+  planBlock(plan, t) {
+    const tone = (status) => (status === "completed" ? t.ansi2 : status === "in_progress" ? t.working : t.dim);
+    const mark = (status) => (status === "completed" ? "✓" : status === "in_progress" ? "◐" : "○");
+    const meta = [plan.sessionShort ? `session ${plan.sessionShort}` : null, formatPlanTime(plan.at)].filter(Boolean).join(" · ");
+    return v_flex().id("todo-hook-plan").mx(12).mt(8).p(8).gap(4).rounded(8).bg(t.raised).border_1().border_color(t.border)
+      .child(h_flex().gap(6).items_center()
+        .child(div().font_semibold().text_size(11.5).child("Codex 当前计划"))
+        .when(Boolean(meta), (el) => el.child(div().min_w(0).truncate().text_size(10).text_color(t.dim).child(meta)))
+        .child(div().flex_1())
+        .child(this.textButton("todo-plan-import", "导入为待办", t, (cx) => this.importPlan(cx))))
+      .when(Boolean(plan.explanation), (el) => el.child(div().text_size(10.5).text_color(t.muted).child(plan.explanation)))
+      .child(v_flex().id("todo-hook-plan-steps").gap(2).max_h(160).overflow_y_scrollbar().children(plan.steps.map((step) =>
+        h_flex().gap(5).items_start()
+          .child(div().flex_none().text_size(11).text_color(tone(step.status)).child(mark(step.status)))
+          .child(div().flex_1().min_w(0).text_size(11.5)
+            .when(step.status === "completed", (x) => x.line_through().text_color(t.dim))
+            .child(step.step))
+          .child(div().flex_none().text_size(10).text_color(tone(step.status)).child(PLAN_STATUS_LABEL[step.status])))));
   }
 
   // 快速添加框下面的实时解析提示。
