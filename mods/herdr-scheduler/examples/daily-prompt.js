@@ -16,6 +16,10 @@ export default {
   // missed run stays missed.
   catchUp: "2h",
 
+  // Instead of where + agent, send the prompt to an existing Codex session with `codex queue`:
+  //   thread: { id: "<session UUID>", name: "session name" },
+  // No new agent or tab is started. The panel's Target picker fills this in for you.
+
   // Where. One of:
   //   { background: true, cwd: "~/code/my-repo" }      no tab: read it from the panel's history
   //   { space: "my-repo" }                             a new tab in that space (its name or id)
