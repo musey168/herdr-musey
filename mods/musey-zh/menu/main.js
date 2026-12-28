@@ -56,15 +56,11 @@ function items(p, git) {
       ];
     }
     case "tab":
-      // 归档：musey-archive 快照会话后关掉终端释放内存，之后在侧边栏「已归档」里恢复。
-      {
-        return [
-          ["重命名", "tab.rename", { id: tg.id }],
-          ["新建标签页", "tab.new", { space: tg.space }],
-          ["归档（关闭终端，可恢复）", `musey-archive.archive-tab-${tg.id}`],
-          ["关闭", "tab.close", { id: tg.id }],
-        ];
-      }
+      return [
+        ["重命名", "tab.rename", { id: tg.id }],
+        ["新建标签页", "tab.new", { space: tg.space }],
+        ["关闭", "tab.close", { id: tg.id }],
+      ];
     case "space":
       return [
         ["重命名", "space.rename", { id: tg.id }],
@@ -85,7 +81,7 @@ function items(p, git) {
 }
 
 function menuIcon(command, args) {
-  const name = command.startsWith("musey-archive.") ? "archive" : command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
+  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 

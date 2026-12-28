@@ -25,7 +25,7 @@
 
 | 名字 | 来自 | 干什么 |
 | --- | --- | --- |
-| `musey` | 本仓库 `mcp/musey/server.py`（`install.sh` 装到 `~/.config/herdr-app/mcp/musey/`） | 4 个工具：1 个只读（`archive_list`）+ 3 个受控动作（`codex_queue` / `codex_archive` / `codex_unarchive`） |
+| `musey` | 本仓库 `mcp/musey/server.py`（`install.sh` 装到 `~/.config/herdr-app/mcp/musey/`） | 3 个受控动作工具（`codex_queue` / `codex_archive` / `codex_unarchive`） |
 | `musey-context` | `mods/musey-monitor/lib/codex_provider.py` | 状态栏 `tui.status_line_provider` 的 `statusline` 工具 |
 | `codex_tui` | 停用（`enabled = false`，`http://127.0.0.1:9/mcp`） | 占位，没在用 |
 
@@ -54,9 +54,9 @@
 | `~/.config/herdr-app/themes/musey-light.json` | `themes/musey-light.json` |
 | `~/.config/herdr-app/keys.json` | 根 `keys.json` + 各 mod 自带 keys（`layout:musey` 段覆盖） |
 
-### mods（`~/.config/herdr-app/mods/`，56 个）
+### mods（`~/.config/herdr-app/mods/`，53 个）
 
-- 本仓库装的 32 个：11 个（`auto-title`、`musey-monitor`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`、`musey-notify`、`musey-files-menu`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
+- 本仓库装的 29 个：8 个（`auto-title`、`musey-monitor`、`musey-hooks`、`musey-badge`、`musey-terminal-menu`、`musey-link`、`musey-notify`、`musey-files-menu`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
 - Herdr 官方 24 个：`agents`、`changes`、`confirm`、`files`、`help`、`machine-add`、`menu`、`new-menu`、`pane`、`peek`、`picker`、`prompt`、`sheet-pane`、`sheet-side`、`sheet-tabs`、`spaces`、`tabs`、`terminals-bar`、`terminals-pane`、`toast`、`win98`、`workspace-chrome`、`workspace-status`、`worktree`。
 
 ### 其他 Herdr 东西
@@ -64,7 +64,7 @@
 - herdr-core 模板（`~/.config/herdr-core/templates/`）：`reviewer`、`fix`、`test`、`release` ← `herdr-core/templates/`（`hc run <模板名>` 用）。
 - `~/.local/bin/herdr-auto-title`：`vendor/herdr-auto-title` 编译的 Go 二进制（`install.sh` 有 Go 时编）。
 - 系统通知：`~/Applications/Herdr Notify.app`（`brew install terminal-notifier` 的副本，bundle id `com.musey.herdr-notify`，名字「Herdr 通知」+ Herdr 图标；由 `install.sh` 创建一次）；`musey-notify` 在 Herdr 窗口不在前台时用它发 macOS 通知，点击回 Herdr 并执行 action。
-- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-monitor/…`；`musey-codex/`、`musey-approvals/` 是删掉的 mod 留下的旧数据）、`~/.config/herdr-app/shared.json`（`hooks.*`：`sessions` / `usage` / `plan` / `plans`、`musey.archive`、`musey-notify.queue`）。
+- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-monitor/…`；`musey-codex/`、`musey-approvals/`、`musey-todo/` 是删掉的 mod 留下的旧数据）、`~/.config/herdr-app/shared.json`（`hooks.*`：`sessions` / `usage` / `plan` / `plans`、`musey-notify.queue`）。
 - Herdr 设置 `~/.config/herdr-app/settings.json`：外观 dark、浅色主题 `musey-light`、深色 `graphite`、字号 16、telemetry 关。
 - `~/.config/herdr-app/layouts/` 里另有 Herdr 自带的 `main.json`、`terminals.json`、`win98.json`，`themes/` 里另有自带的 `atom-one-dark.json`、`win98.json`，不在仓库。
 - 本机约定 `~/.config/herdr-app/AGENTS.local.md`：个人笔记，不在仓库。

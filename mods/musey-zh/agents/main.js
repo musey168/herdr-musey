@@ -93,7 +93,6 @@ export default class Agents extends View {
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     // 「已归档」分区：默认收起，记住展开状态。
-    this.archiveOpen = localStorage.getItem("archiveOpen") === "1";
     cx.timer.every(30000, (cx) => cx.notify());
   }
 
@@ -168,86 +167,6 @@ export default class Agents extends View {
         .when(s.id === on, (el) => el.child(svg("mods/musey-zh-workspace-chrome/check.svg").size(14).flex_none().text_color(t.foreground)))));
   }
 
-  // 「已归档」分区：放到最底下的真归档（快照 + 关终端 + 可恢复），读 musey-archive 的记录。
-  archiveShelf(t, rows) {
-    const open = this.archiveOpen && rows.length > 0;
-    const now = Date.now();
-    return v_flex()
-      .flex_none()
-      .border_t(1)
-      .border_color(t.border)
-      .child(h_flex()
-        .id("archived-header")
-        .h(36)
-        .px(16)
-        .gap(6)
-        .flex_none()
-        .items_center()
-        .when(rows.length > 0, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
-        .when(rows.length > 0, (el) => el.on_click((_e, cx) => {
-          this.archiveOpen = !this.archiveOpen;
-          localStorage.setItem("archiveOpen", this.archiveOpen ? "1" : "0");
-          cx.notify();
-        }))
-        .child(svg(`mods/musey-zh-workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim))
-        .child(div().text_size(11.5).font_medium().text_color(t.dim).tooltip("已归档：终端已关闭、内存已释放；点开恢复会重新拉起并 resume 会话").child("已归档"))
-        .child(div().text_size(11).text_color(t.dim).child(String(rows.length)))
-        .child(div().flex_1()))
-      .when(open, (el) => el.child(v_flex()
-        .id("archived-list")
-        .max_h(232)
-        .px(8)
-        .pb(8)
-        .gap(2)
-        .overflow_y_scrollbar()
-        .children(rows.map((it) => h_flex()
-          .id(`archived-${it.id}`)
-          .h(30)
-          .px(8)
-          .gap(8)
-          .rounded(8)
-          .flex_none()
-          .items_center()
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
-          .tooltip("点击恢复：重新打开终端并 resume 会话")
-          .on_click(() => run(`musey-archive.restore-${it.id}`))
-          .on_mouse_down("right", (_e, cx) => {
-            cx.stop_propagation();
-            openOverlay({ mod: "musey-zh-agents", kind: "popup", width: 180, height: 80, props: { archiveItem: it.id } });
-          })
-          .child(svg("mods/workspace-chrome/archive.svg").size(13).flex_none().text_color(t.dim))
-          .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(it.title || it.tabName || ""))
-          .when(Boolean(it.spaceNamed) && Boolean(it.spaceName), (el) => el.child(div().flex_none().max_w(70).truncate().text_size(10.5).text_color(t.dim).child(it.spaceName)))
-          .when(it.at, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(duration(now - it.at))))))));
-  }
-
-  archiveItemMenu(t) {
-    const id = props().archiveItem;
-    const close = () => closeOverlay(props().overlay);
-    const row = (label, command) => h_flex()
-      .id(`ai-${label}`)
-      .h(31)
-      .px(8)
-      .gap(8)
-      .rounded(7)
-      .items_center()
-      .text_color(t.foreground)
-      .hover((s) => s.bg(t.hover))
-      .on_click(() => {
-        close();
-        run(command);
-      })
-      .child(div().flex_1().child(label));
-    return v_flex()
-      .w_full()
-      .p(5)
-      .bg(t.popover)
-      .text_size(12.8)
-      .child(row("恢复", `musey-archive.restore-${id}`))
-      .child(row("删除归档记录", `musey-archive.discard-${id}`));
-  }
-
   peek(addr) {
     run("terminal.peek", { terminal: addr });
   }
@@ -306,11 +225,8 @@ export default class Agents extends View {
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
-    if (props()?.archiveItem) return this.archiveItemMenu(t);
     const collapsed = narrow();
     const sort = sortOf();
-    const archivedRaw = shared("musey.archive");
-    const archived = Array.isArray(archivedRaw) ? archivedRaw : [];
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
@@ -428,22 +344,6 @@ export default class Agents extends View {
           cx.notify();
         })
         .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
-      const archive = div()
-        .id(`arch-${a.address}`)
-        .flex_none()
-        .p(2)
-        .rounded(4)
-        .text_color(t.dim)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip("归档（关闭终端、释放内存，可随时恢复）")
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          this.hovered = null;
-          run(`musey-archive.archive-tab-${a.tab}`);
-          cx.notify();
-        })
-        .child(svg("mods/workspace-chrome/archive.svg").size(13));
       // Under a space header the space goes without saying; an automatic tab number says nothing.
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || isPinned;
@@ -480,7 +380,7 @@ export default class Agents extends View {
           .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
-        .when(this.hovered === a.address, el => el.child(h_flex().flex_none().gap(2).items_center().child(pin).child(archive)))
+        .when(this.hovered === a.address, el => el.child(h_flex().flex_none().gap(2).items_center().child(pin)))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
         .child(this.status(t, a, byPriority && !isPinned));
     };
@@ -558,12 +458,9 @@ export default class Agents extends View {
       )
       .when(list.length === 0 && !collapsed, (el) =>
         el.child(div().px(12).text_size(12).text_color(t.dim)
-          .child(archived.length
-            ? `没有正在用的代理。已归档 ${archived.length} 个会话，在下面「已归档」里。`
-            : "还没有代理状态。代理报告状态后会出现在这里。旧版本和 tmux 里的代理可能不会显示。")),
+          .child("还没有代理状态。代理报告状态后会出现在这里。旧版本和 tmux 里的代理可能不会显示。")),
       )
       .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows))
-      .when(!collapsed, (el) => el.child(this.archiveShelf(t, archived)))
       .when(collapsed, (el) =>
         el.child(
           h_flex()

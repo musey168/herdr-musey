@@ -1,46 +1,13 @@
 // 终端右键菜单（布局 root 的 "terminal_menu"）。基于 Herdr 官方 menu（0.1.21）
-// 的窗格段克隆，保留全部原有动作，另加两项：
-//   - 发给 Codex 会话…：选中文本（没选区就取屏幕最后几行）→ musey-codex-send
-//   - 新建待办：选中文本（没选区就留空）→ musey-quick 快速加待办浮层
+// 的窗格段克隆，保留全部原有动作。
 // 动作永远针对右击的那个终端（props().target.terminal / pane），不跟着焦点走。
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, panes, focused, terminalRows } from "herdr";
-import { SCREEN_LINES, rowsText, selectionBounds, selectionText } from "./lib/selection.js";
-
-const SEND_WIDTH = 560;
-const SEND_HEIGHT = 440;
-const QUICK_WIDTH = 560;
-const QUICK_HEIGHT = 172;
+import { run, props, closeOverlay, theme, keys, window, terminals, panes, focused } from "herdr";
 
 function targetOf(p) {
   const tg = p?.target ?? {};
   return { pane: tg.pane ?? null, terminal: tg.terminal ?? null };
-}
-
-// 右击终端的选区：focused() 描述接收 terminal 命令的那个终端，优先用它；
-// 点的是别的终端时退回 terminals() 里该地址的 selection。
-function selectionOf(terminal) {
-  const f = focused();
-  if (f && f.terminal === terminal && f.selection) return f.selection;
-  return terminals().find((t) => t.address === terminal)?.selection ?? null;
-}
-
-// 取终端里的文字：有选区就按选区切片；screen 为真且没选区时，读屏幕最后 SCREEN_LINES 行。
-function readText(terminal, { screen = false } = {}) {
-  if (!terminal) return "";
-  const box = selectionBounds(selectionOf(terminal));
-  if (box) {
-    const count = Math.min(128, box.end.row - box.start.row + 1);
-    const read = terminalRows(terminal, box.start.row, count);
-    if (read) return selectionText(read.rows, box.start.col, box.end.col);
-  }
-  if (!screen) return "";
-  const probe = terminalRows(terminal, 0, 1);
-  if (!probe || !probe.total) return "";
-  const from = Math.max(0, probe.total - SCREEN_LINES);
-  const read = terminalRows(terminal, from, probe.total - from);
-  return read ? rowsText(read.rows) : "";
 }
 
 function items(p) {
@@ -69,8 +36,6 @@ function items(p) {
         ]
       : []),
     ...(parent ? [{ label: `退回 ${parent.name || parent.address}`, command: "terminal.park", args: { terminal: term.address } }] : []),
-    { label: "发给 Codex 会话…", action: "send-codex", icon: "mods/musey-codex/codex.svg", sep: true },
-    { label: "新建待办", action: "new-todo", icon: "mods/musey-todo/todo.svg" },
     ...(inTab ? [{ label: "关闭 pane", command: "pane.close", args: { pane: tg.pane }, sep: true }] : []),
   ];
 }
@@ -141,9 +106,6 @@ function formatShortcut(keys, mac) {
 // 右侧的快捷键提示；自定义动作只看有没有绑定。
 function shortcutOf(it) {
   const mac = window()?.platform === "macos";
-  if (it.action === "new-todo") {
-    return formatShortcut(keys().find((b) => b.section === "global" && b.action === "mod.open:musey-quick")?.keys, mac);
-  }
   if (it.action) return "";
   const value = it.args && Object.values(it.args)[0];
   const k = keys().find((b) => b.section === "global" && (b.action === it.command || b.action === `${it.command}:${value}`));
@@ -162,19 +124,6 @@ export default class TerminalMenu extends View {
     const it = items(p)[i];
     if (!it) return;
     const tg = targetOf(p);
-    if (it.action === "send-codex") {
-      const text = readText(tg.terminal, { screen: true });
-      const cwd = terminals().find((t) => t.address === tg.terminal)?.cwd ?? focused()?.cwd ?? null;
-      closeOverlay(p.overlay);
-      openOverlay({ mod: "musey-codex-send", kind: "dialog", width: SEND_WIDTH, height: SEND_HEIGHT, props: { text, cwd } });
-      return;
-    }
-    if (it.action === "new-todo") {
-      const text = readText(tg.terminal);
-      closeOverlay(p.overlay);
-      openOverlay({ mod: "musey-quick", kind: "popup", width: QUICK_WIDTH, height: QUICK_HEIGHT, props: { text } });
-      return;
-    }
     closeOverlay(p.overlay);
     run(it.command, it.args);
   }

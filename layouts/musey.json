@@ -433,17 +433,6 @@
   ],
   "floating": [
     {
-      "id": "archive-engine",
-      "content": {
-        "mod": "musey-archive",
-        "props": {
-          "headless": true
-        }
-      },
-      "edge": "bottom",
-      "align": "end"
-    },
-    {
       "id": "hooks-engine",
       "content": {
         "mod": "musey-hooks",
