@@ -16,7 +16,7 @@
 | `hooks/worktree-sweep.js` | `~/.codex/scripts/worktree-sweep.js` | SessionEnd hook：清理已合并且干净的 `codex/*` worktree（不加 `--force`） |
 | `scripts/sync-herdr-skills.sh` | `~/.codex/scripts/sync-herdr-skills.sh` | 从 herdr-core / herdr-app 官方仓库同步 SKILL.md |
 | `skills/scope-guard/SKILL.md` | `~/.codex/skills/scope-guard/SKILL.md`；装了 Pi（`~/.config/pi` 存在）时另写一份到 `~/.config/pi/skills/scope-guard/SKILL.md` | 边界守卫 skill |
-| `models/bailian-models.json` | `~/.codex/bailian-models.json` | 百炼模型目录（含各模型 base_instructions 与压缩阈值） |
+| `models/bailian-models.json` | `~/.codex/bailian-models.json` | 百炼模型目录：只留 `deepseek-v4.1-flash-1214`，`base_instructions` 是精简版（7,194 字符 ≈ 1.9k tok） |
 | `../vendor/herdr-skills/` | `~/.codex/vendor/herdr-skills/` | `herdr-app` / `herdr-core` 的 `SKILL.md` 本地快照，`sync-herdr-skills.sh` 版本对得上时优先用它 |
 
 没有收进来的：`auth.json`、`sessions/`、`history.jsonl`、`*.sqlite*`、插件缓存、`[projects.*]` 信任记录、`[hooks.state]` 信任哈希、`~/.codex/skills/.system/`（Codex 自带）。
