@@ -20,48 +20,6 @@
         "stack": "panel-body",
         "child": "monitor"
       }
-    },
-    "cmd-shift-c": {
-      "command": "layout.select",
-      "args": {
-        "stack": "panel-body",
-        "child": "codex"
-      }
-    },
-    "cmd-shift-a": {
-      "command": "layout.select",
-      "args": {
-        "stack": "panel-body",
-        "child": "scheduler"
-      }
-    },
-    "cmd-shift-t": {
-      "command": "layout.select",
-      "args": {
-        "stack": "panel-body",
-        "child": "todos"
-      }
-    },
-    "cmd-shift-b": {
-      "command": "layout.select",
-      "args": {
-        "stack": "panel-body",
-        "child": "approvals"
-      }
-    },
-    "cmd-shift-i": {
-      "command": "layout.select",
-      "args": {
-        "stack": "panel-body",
-        "child": "issues"
-      }
-    },
-    "cmd-shift-e": {
-      "command": "layout.select",
-      "args": {
-        "stack": "panel-body",
-        "child": "timeline"
-      }
     }
   }
 }

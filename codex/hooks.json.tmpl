@@ -40,16 +40,6 @@
             "timeout": 10
           }
         ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "lavish-axi",
-            "timeout": 10
-          }
-        ]
       }
     ],
     "UserPromptSubmit": [
@@ -105,17 +95,6 @@
             "type": "command",
             "command": "node \"{{CODEX_HOME}}/scripts/git-identity-guard.js\"",
             "timeout": 5
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"{{CODEX_HOME}}/scripts/event-bridge.js\"",
-            "timeout": 150
           }
         ]
       }

@@ -395,48 +395,6 @@
                           "content": {
                             "mod": "musey-monitor"
                           }
-                        },
-                        {
-                          "id": "codex",
-                          "type": "block",
-                          "content": {
-                            "mod": "musey-codex"
-                          }
-                        },
-                        {
-                          "id": "timeline",
-                          "type": "block",
-                          "content": {
-                            "mod": "musey-timeline"
-                          }
-                        },
-                        {
-                          "id": "scheduler",
-                          "type": "block",
-                          "content": {
-                            "mod": "herdr-scheduler"
-                          }
-                        },
-                        {
-                          "id": "todos",
-                          "type": "block",
-                          "content": {
-                            "mod": "musey-todo"
-                          }
-                        },
-                        {
-                          "id": "approvals",
-                          "type": "block",
-                          "content": {
-                            "mod": "musey-approvals"
-                          }
-                        },
-                        {
-                          "id": "issues",
-                          "type": "block",
-                          "content": {
-                            "mod": "musey-issues"
-                          }
                         }
                       ]
                     }
@@ -474,17 +432,6 @@
     }
   ],
   "floating": [
-    {
-      "id": "scheduler-engine",
-      "content": {
-        "mod": "herdr-scheduler",
-        "props": {
-          "headless": true
-        }
-      },
-      "edge": "bottom",
-      "align": "end"
-    },
     {
       "id": "archive-engine",
       "content": {

@@ -25,15 +25,15 @@
 
 | 名字 | 来自 | 干什么 |
 | --- | --- | --- |
-| `musey` | 本仓库 `mcp/musey/server.py`（`install.sh` 装到 `~/.config/herdr-app/mcp/musey/`） | 9 个工具：5 个只读 + 4 个受控动作 |
+| `musey` | 本仓库 `mcp/musey/server.py`（`install.sh` 装到 `~/.config/herdr-app/mcp/musey/`） | 4 个工具：1 个只读（`archive_list`）+ 3 个受控动作（`codex_queue` / `codex_archive` / `codex_unarchive`） |
 | `musey-context` | `mods/musey-monitor/lib/codex_provider.py` | 状态栏 `tui.status_line_provider` 的 `statusline` 工具 |
 | `codex_tui` | 停用（`enabled = false`，`http://127.0.0.1:9/mcp`） | 占位，没在用 |
 
 ### hooks（`~/.codex/hooks.json`）
 
-- 14 个事件：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest。
-- SessionStart 另带三条 firstmate 工具链的 ambient context hook：`gh-axi`、`chrome-devtools-axi`、`lavish-axi`（由各自的 `setup hooks` 写入，未安装时 Codex 会等 `/hooks` 里信任）。
-- 5 个脚本（`~/.codex/scripts/`）：`session-start-context.js`（开工读项目现状）、`stop-plan-guard.js`（计划没做完拦一次 Stop）、`event-bridge.js`（事件写进 `~/.config/herdr-app/data/musey-hooks/events.jsonl`；`PermissionRequest` 还写 `data/musey-approvals/pending/` 等审批收件箱回复）、`git-identity-guard.js`（PreToolUse 拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 临时改 commit 身份）、`worktree-sweep.js`（SessionEnd 清已合并且干净的 `codex/*` worktree）。
+- 13 个事件：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest。
+- SessionStart 另带两条 firstmate 工具链的 ambient context hook：`gh-axi`、`chrome-devtools-axi`（由各自的 `setup hooks` 写入，未安装时 Codex 会等 `/hooks` 里信任）。`lavish-axi` 已卸载，对应 hook 已移除。
+- 5 个脚本（`~/.codex/scripts/`）：`session-start-context.js`（开工读项目现状）、`stop-plan-guard.js`（计划没做完拦一次 Stop）、`event-bridge.js`（事件写进 `~/.config/herdr-app/data/musey-hooks/events.jsonl`）、`git-identity-guard.js`（PreToolUse 拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 临时改 commit 身份）、`worktree-sweep.js`（SessionEnd 清已合并且干净的 `codex/*` worktree）。
 - 改动 `hooks.json` 后要在 Codex 的 `/hooks` 里重新信任（`[hooks.state]` 哈希跟本机绑定，不进仓库）。
 
 ### 其他 Codex 设置
@@ -54,9 +54,9 @@
 | `~/.config/herdr-app/themes/musey-light.json` | `themes/musey-light.json` |
 | `~/.config/herdr-app/keys.json` | 根 `keys.json` + 各 mod 自带 keys（`layout:musey` 段覆盖） |
 
-### mods（`~/.config/herdr-app/mods/`，62 个）
+### mods（`~/.config/herdr-app/mods/`，56 个）
 
-- 本仓库装的 38 个：17 个（`auto-title`、`musey-monitor`、`musey-codex`、`herdr-scheduler`、`musey-todo`、`musey-approvals`、`musey-issues`、`musey-timeline`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`、`musey-notify`、`musey-files-menu`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
+- 本仓库装的 32 个：11 个（`auto-title`、`musey-monitor`、`musey-archive`、`musey-hooks`、`musey-quick`、`musey-badge`、`musey-terminal-menu`、`musey-codex-send`、`musey-link`、`musey-notify`、`musey-files-menu`；其中 `auto-title` 沿用官方 id）+ `musey-quiet` 的 1 个（`ziheng-pinwheel-pane`）+ 20 个汉化克隆（`musey-zh-*`）。
 - Herdr 官方 24 个：`agents`、`changes`、`confirm`、`files`、`help`、`machine-add`、`menu`、`new-menu`、`pane`、`peek`、`picker`、`prompt`、`sheet-pane`、`sheet-side`、`sheet-tabs`、`spaces`、`tabs`、`terminals-bar`、`terminals-pane`、`toast`、`win98`、`workspace-chrome`、`workspace-status`、`worktree`。
 
 ### 其他 Herdr 东西
@@ -64,7 +64,7 @@
 - herdr-core 模板（`~/.config/herdr-core/templates/`）：`reviewer`、`fix`、`test`、`release` ← `herdr-core/templates/`（`hc run <模板名>` 用）。
 - `~/.local/bin/herdr-auto-title`：`vendor/herdr-auto-title` 编译的 Go 二进制（`install.sh` 有 Go 时编）。
 - 系统通知：`~/Applications/Herdr Notify.app`（`brew install terminal-notifier` 的副本，bundle id `com.musey.herdr-notify`，名字「Herdr 通知」+ Herdr 图标；由 `install.sh` 创建一次）；`musey-notify` 在 Herdr 窗口不在前台时用它发 macOS 通知，点击回 Herdr 并执行 action。
-- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-codex/threads.json`、`musey-approvals/`、`musey-monitor/…`）、`~/.config/herdr-app/shared.json`（`hooks.*`：`sessions` / `usage` / `plan` / `plans`、`musey.archive`、`musey-notify.queue`）。
+- 数据：`~/.config/herdr-app/data/`（`musey-hooks/events.jsonl`、`musey-todo/tasks.json`、`musey-monitor/…`；`musey-codex/`、`musey-approvals/` 是删掉的 mod 留下的旧数据）、`~/.config/herdr-app/shared.json`（`hooks.*`：`sessions` / `usage` / `plan` / `plans`、`musey.archive`、`musey-notify.queue`）。
 - Herdr 设置 `~/.config/herdr-app/settings.json`：外观 dark、浅色主题 `musey-light`、深色 `graphite`、字号 16、telemetry 关。
 - `~/.config/herdr-app/layouts/` 里另有 Herdr 自带的 `main.json`、`terminals.json`、`win98.json`，`themes/` 里另有自带的 `atom-one-dark.json`、`win98.json`，不在仓库。
 - 本机约定 `~/.config/herdr-app/AGENTS.local.md`：个人笔记，不在仓库。
@@ -77,4 +77,4 @@
 
 - `~/firstmate`：`https://github.com/kunchenguid/firstmate` 的 clone（MIT，仓库即产品，没有单独的可执行文件）；在 Herdr 的 tab 里进这个目录跑 `codex`，`bin/fm-session-start.sh` 会接管开局。
 - 镜像：`https://github.com/musey168/firstmate`（fork，commit `edd45d8`）；全部外部资产版本见 [vendor/README.md](../vendor/README.md)。
-- 工具链已全局装（npm）：`gh-axi`、`chrome-devtools-axi`、`tasks-axi`、`quota-axi`、`lavish-axi`；它们的 SessionStart hooks 在 `~/.codex/hooks.json`（模板已同步）。`bin/fm-bootstrap.sh` 检测无缺失。
+- 工具链已全局装（npm）：`gh-axi`、`chrome-devtools-axi`、`tasks-axi`、`quota-axi`；它们的 SessionStart hooks 在 `~/.codex/hooks.json`（模板已同步）。`lavish-axi` 已卸载（firstmate 需要时会报 `PRESENTATION_UNAVAILABLE`，不影响纯文本工作）。

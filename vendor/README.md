@@ -24,7 +24,6 @@
 | `chrome-devtools-axi` | 0.1.46 | `npm i -g chrome-devtools-axi` |
 | `tasks-axi` | 0.2.6 | `npm i -g tasks-axi` |
 | `quota-axi` | 0.1.77 | `npm i -g quota-axi` |
-| `lavish-axi` | 0.1.104 | `npm i -g lavish-axi` |
 | `bailian-cli` | 2.25.0 | `npm i -g bailian-cli` |
 | `treehouse` | v3.1.8 | firstmate 依赖，https://github.com/kunchenguid/treehouse |
 | `terminal-notifier` | 3.1.0 | `brew install terminal-notifier`（`install.sh` 拷成 `~/Applications/Herdr Notify.app`） |
