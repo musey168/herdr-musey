@@ -18,6 +18,8 @@ model_context_window = 1000000
 model_auto_compact_token_limit = 400000
 web_search = "disabled"
 forced_login_method = "api"
+# AGENTS.md 体积上限（官方默认 32768 字节）：firstmate 的 AGENTS.md 约 52KB，默认值会在第 8 节处截断，调到 65536 以完整载入
+project_doc_max_bytes = 65536
 
 [model_providers.bailian-cli]
 name = "bailian-cli"
