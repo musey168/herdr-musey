@@ -66,7 +66,7 @@ enabled = false
 enabled = false
 url = "http://127.0.0.1:9/mcp"
 
-# musey MCP server（stdio，5 个只读 + 4 个受控动作工具）；由根目录 install.sh 安装到 ~/.config/herdr-app/mcp/musey。
+# musey MCP server（stdio，4 个工具：会话归档列表 + 发话 / 归档 / 恢复）；由根目录 install.sh 安装到 ~/.config/herdr-app/mcp/musey。
 [mcp_servers.musey]
 command = "python3"
 args = ["-u", "{{HOME}}/.config/herdr-app/mcp/musey/server.py"]

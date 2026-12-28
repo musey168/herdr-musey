@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | `config.toml.tmpl` | `~/.codex/config.toml` | 全局配置模板（含 `[mcp_servers.musey]` / `[mcp_servers.musey-context]`、`tui.status_line_provider`），`{{CODEX_HOME}}` 渲染成本机路径 |
 | `AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | 全局规则，`{{HOME}}` 渲染成本机 home |
-| `hooks.json.tmpl` | `~/.codex/hooks.json` | 14 个事件的 hook：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PermissionRequest / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest |
+| `hooks.json.tmpl` | `~/.codex/hooks.json` | 13 个事件的 hook：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest |
 | `hooks/session-start-context.js` | `~/.codex/scripts/session-start-context.js` | 开工时读项目现状文件 |
 | `hooks/stop-plan-guard.js` | `~/.codex/scripts/stop-plan-guard.js` | 计划没做完时拦一次 Stop |
-| `hooks/event-bridge.js` | `~/.codex/scripts/event-bridge.js` | 把 hook 事件裁剪后追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（超过 1 MiB 轮转）；`PermissionRequest` 还会等审批收件箱的决定（`data/musey-approvals/`，最长 120 秒） |
+| `hooks/event-bridge.js` | `~/.codex/scripts/event-bridge.js` | 把 hook 事件裁剪后追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（超过 1 MiB 轮转） |
 | `hooks/git-identity-guard.js` | `~/.codex/scripts/git-identity-guard.js` | PreToolUse 守卫：拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 这类临时改 commit 身份的命令（deny） |
 | `hooks/worktree-sweep.js` | `~/.codex/scripts/worktree-sweep.js` | SessionEnd hook：清理已合并且干净的 `codex/*` worktree（不加 `--force`） |
 | `scripts/sync-herdr-skills.sh` | `~/.codex/scripts/sync-herdr-skills.sh` | 从 herdr-core / herdr-app 官方仓库同步 SKILL.md |
@@ -38,9 +38,6 @@ sh codex/install.sh
 3. 装 mattpocock 插件：`codex plugin add mattpocock-skills@mattpocock`（marketplace 来源已在 config 里）。
 4. herdr 两个 skill：`sh ~/.codex/scripts/sync-herdr-skills.sh`（版本和 `vendor/herdr-skills/VERSIONS` 对得上就直接用本地快照，不然回退 GitHub）。
 5. 装了 ego-browser 的话建软链：`ln -s ~/.local/share/ego/ego-skills ~/.codex/skills/ego-browser`。
-
-`hooks.json` 里 `PermissionRequest` 是同步 hook（要等审批结果，timeout 150 秒），其余都是 `async`；
-审批收件箱在 `mods/musey-approvals`，当前 Codex 是 YOLO（`approval_policy = never`）时不会触发。
 
 ## 脱敏规则
 

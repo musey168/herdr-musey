@@ -23,7 +23,7 @@ mkdir -p "$HOME_DIR/mods" "$HOME_DIR/layouts" "$BACKUP_DIR"
 
 # repo 里的 mod 目录名 -> 装进 app home 时的 id。
 # auto-title 用上游 id：代码写死了自己的目录，改 id 会直接失效。
-# musey-monitor / herdr-scheduler 同样不与 Herdr 官方 mod 冲突。
+# musey-monitor 同样不与 Herdr 官方 mod 冲突。
 clear_path() {
 	[ -e "$1" ] || [ -L "$1" ] || return 0
 	if [ -d "$1" ] && [ ! -L "$1" ]; then
@@ -50,12 +50,6 @@ install_mod() {
 
 install_mod "$REPO/mods/musey-auto-title" auto-title
 install_mod "$REPO/mods/musey-monitor" musey-monitor
-install_mod "$REPO/mods/musey-codex" musey-codex
-install_mod "$REPO/mods/herdr-scheduler" herdr-scheduler
-install_mod "$REPO/mods/musey-todo" musey-todo
-install_mod "$REPO/mods/musey-approvals" musey-approvals
-install_mod "$REPO/mods/musey-issues" musey-issues
-install_mod "$REPO/mods/musey-timeline" musey-timeline
 install_mod "$REPO/mods/musey-archive" musey-archive
 install_mod "$REPO/mods/musey-hooks" musey-hooks
 install_mod "$REPO/mods/musey-quick" musey-quick
@@ -280,7 +274,7 @@ echo "装好了。下一步："
 echo "  1. 重启 Herdr.app（mod 与布局要重新加载）"
 echo "  2. 在布局列表里切到 musey（脚本不替你切）"
 echo "  3. 验收：herdr-app check $HOME_DIR/mods/musey-monitor"
-echo "  4. 验收：herdr-app check $HOME_DIR/mods/herdr-scheduler"
+echo "  4. 验收：herdr-app check $HOME_DIR/mods/musey-zh-sheet-tabs"
 echo "  5. 可选：自动标题开机自启 -> herdr-auto-title desktop install"
 echo "  6. 可选：系统设置 → 通知 → Herdr 通知，确认允许通知（第一次发通知时也会弹授权）"
 

@@ -8,7 +8,7 @@
 ## 做事
 - 直接做，小取舍自定并说一句。只在花钱/密钥、不可逆、对外发布、生产部署、缺资源、跨项目、拿不准、用户要求先问时才停或问。
 - 要问就一次一个：先复述理解，给选项、推荐第一；能绕就绕，绕不过说卡点。
-- 查 musey 的待办、归档、会话、上下文、定时任务优先用 `mcp__musey__*` 工具；写操作先确认，禁止向工具传或回显 token。
+- 查 musey 的会话归档、发话队列优先用 `mcp__musey__*` 工具；写操作先确认，禁止向工具传或回显 token。
 - 自己的 origin 验证后直接 commit + push。
 - commit 身份用全局 git 身份（`Musey <musey168@qq.com>`）；禁止 `git -c user.name=… -c user.email=…`、`--author` 临时改身份，也禁止写 `Co-authored-by:`——GitHub 按邮箱认人、也把 Co-authored-by 算成 contributor，乱写会多出陌生 contributor。
 - 中文白话、结论先行；不编造，数字/路径/接口要有依据；没让写的文档不写。
@@ -27,7 +27,7 @@
 
 ## musey-workbench 仓库
 - 任务碰到 `~/Desktop/musey-workbench`（github.com/musey168/musey-workbench）或它装出去的东西（`~/.config/herdr-app` 的 mods / 布局 / 主题 / 数据、`~/.codex` 的配置与 hooks、`mcp/musey`）时，做完主动维护更新仓库，不等用户提醒：README / AGENTS.md / GLOSSARY / `codex/*.tmpl` 跟实际改动对齐（`install.sh` 是拷贝不是软链，本机已装副本改了也要回写仓库），验证后自己 commit + push，合并按仓库 AGENTS.md 的授权直接做。
-- 更新前先核实真实情况：翻历史会话（`~/.codex/sessions`、`sessions_list`、归档）、`git worktree list` 与各分支 `git log`、GitHub 的 PR / issue，弄清哪些改动已合入 main、已 push、哪些还在别的会话的 worktree 里；只写核实过的内容，不凭记忆，避免偏差。
+- 更新前先核实真实情况：翻历史会话（`~/.codex/sessions`、归档）、`git worktree list` 与各分支 `git log`、GitHub 的 PR / issue，弄清哪些改动已合入 main、已 push、哪些还在别的会话的 worktree 里；只写核实过的内容，不凭记忆，避免偏差。
 
 ## 本机
 - 派活前 `agent-capacity`：swap > 3.5GB 或可用内存 < 30% 不开新会话；并行 4–6。
