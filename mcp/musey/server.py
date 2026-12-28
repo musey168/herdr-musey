@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """musey 本机 MCP server（stdio，逐行 JSON-RPC 2.0）。
 
-只用 Python 标准库；只读工具读取本机 Herdr app home 的会话归档；
-受控动作工具只调用固定参数的 codex 子命令。
+只用 Python 标准库；受控动作工具只调用固定参数的 codex 子命令。
 不联网、不执行任意命令，不返回密钥。日志只写 stderr，stdout 只输出 JSON-RPC 响应。
 """
 
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -19,8 +17,6 @@ from pathlib import Path
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "musey"
 SERVER_VERSION = "0.1.0"
-DEFAULT_LIMIT = 20
-MAX_LIMIT = 50
 MAX_MESSAGE_CHARS = 20000
 CODEX_TIMEOUT_SEC = 12
 
@@ -29,12 +25,6 @@ UUID_RE = re.compile(
     re.IGNORECASE,
 )
 QUEUED_RE = re.compile(r"Queued message (\S+) for thread (\S+)\.")
-
-READ_ONLY = {
-    "readOnlyHint": True,
-    "destructiveHint": False,
-    "openWorldHint": False,
-}
 
 ACTION = {
     "readOnlyHint": False,
@@ -58,31 +48,13 @@ IDEMPOTENT_ACTION = {
 }
 
 INSTRUCTIONS = (
-    "musey 本机 MCP：只读工具读取本机会话归档记录；"
-    "受控动作工具可向 Codex 会话排队发话、归档或恢复会话。"
+    "musey 本机 MCP：受控动作工具可向 Codex 会话排队发话、归档或恢复会话。"
     "动作工具只调用固定参数的本机 codex 子命令，不提供任意命令执行；"
     "输出条数与长度有上限，不返回密钥、token 或完整对话，也不回显 codex 的 stderr 原文；"
     "不要向工具索取或回显密钥。执行动作工具前请先向用户确认。"
 )
 
 TOOLS = [
-    {
-        "name": "archive_list",
-        "title": "会话归档列表",
-        "description": "只读列出 musey 会话归档记录，不恢复、不删除；最多 50 条。",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": MAX_LIMIT,
-                    "description": "最多返回条数，默认 20",
-                },
-            },
-        },
-        "annotations": dict(READ_ONLY),
-    },
     {
         "name": "codex_queue",
         "title": "向 Codex 会话发话",
@@ -135,114 +107,6 @@ def _log(message: str) -> None:
         sys.stderr.flush()
     except Exception:
         pass
-
-
-def _app_home() -> Path:
-    value = os.environ.get("HERDR_APP_HOME")
-    return Path(value).expanduser() if value else Path.home() / ".config" / "herdr-app"
-
-
-def _as_int(value):
-    if isinstance(value, bool) or value is None:
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-
-
-def _as_text(value):
-    return value.strip() if isinstance(value, str) and value.strip() else None
-
-
-def _clip(value, limit: int = 200):
-    text = _as_text(value)
-    if text is None:
-        return None
-    if len(text) > limit:
-        return text[: max(limit - 1, 1)] + "…"
-    return text
-
-
-def _limit(value, default: int = DEFAULT_LIMIT, maximum: int = MAX_LIMIT) -> int:
-    if isinstance(value, bool) or value is None:
-        return default
-    try:
-        number = int(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
-    if number <= 0:
-        return default
-    return min(number, maximum)
-
-
-def _read_json(path: Path):
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return None, None
-    except (OSError, UnicodeDecodeError):
-        return None, "读取失败"
-    try:
-        return json.loads(raw), None
-    except ValueError:
-        return None, "JSON 解析失败"
-
-
-def _read_shared():
-    data, error = _read_json(_app_home() / "shared.json")
-    if error:
-        return {}, "共享状态无法解析"
-    if not isinstance(data, dict):
-        return {}, None
-    return data, None
-
-
-def archive_list(arguments: dict) -> dict:
-    limit = _limit(arguments.get("limit"))
-    shared, error = _read_shared()
-    if error:
-        return {"total": 0, "hasMore": False, "archives": [], "error": error}
-    raw = shared.get("musey.archive")
-    if not isinstance(raw, list):
-        return {"total": 0, "hasMore": False, "archives": []}
-
-    archives = []
-    for item in raw:
-        if not isinstance(item, dict):
-            continue
-        archive_id = _as_text(item.get("id"))
-        if not archive_id:
-            continue
-        panes = []
-        raw_panes = item.get("panes") if isinstance(item.get("panes"), list) else []
-        for pane in raw_panes:
-            if not isinstance(pane, dict):
-                continue
-            panes.append(
-                {
-                    "cwd": _clip(pane.get("cwd"), 300),
-                    "app": _as_text(pane.get("app")),
-                }
-            )
-        archives.append(
-            {
-                "id": archive_id,
-                "title": _clip(item.get("title"), 200),
-                "at": _as_int(item.get("at")),
-                "spaceName": _clip(item.get("spaceName"), 120),
-                "tabName": _clip(item.get("tabName"), 200),
-                "machine": _as_text(item.get("machine")),
-                "panes": panes,
-            }
-        )
-    archives.sort(key=lambda item: item.get("at") or 0, reverse=True)
-    total = len(archives)
-    return {
-        "total": total,
-        "hasMore": total > limit,
-        "archives": archives[:limit],
-    }
 
 
 QUEUE_ERROR_RULES = [
@@ -476,7 +340,6 @@ def codex_unarchive(arguments: dict) -> dict:
 
 
 _TOOL_HANDLERS = {
-    "archive_list": archive_list,
     "codex_queue": codex_queue,
     "codex_archive": codex_archive,
     "codex_unarchive": codex_unarchive,

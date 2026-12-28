@@ -72,7 +72,6 @@ class ProtocolTests(BaseCase):
         self.assertIn("tools", result["capabilities"])
         self.assertEqual(result["serverInfo"]["name"], "musey")
         self.assertEqual(result["serverInfo"]["version"], "0.1.0")
-        self.assertIn("只读", result["instructions"])
         self.assertIn("受控动作", result["instructions"])
 
     def test_tools_list(self):
@@ -82,13 +81,12 @@ class ProtocolTests(BaseCase):
         self.assertEqual(
             names,
             [
-                "archive_list",
                 "codex_queue",
                 "codex_archive",
                 "codex_unarchive",
             ],
         )
-        read_only = {"archive_list"}
+        read_only = set()
         by_name = {tool["name"]: tool for tool in tools}
         for tool in tools:
             self.assertEqual(tool["inputSchema"]["type"], "object")
@@ -144,7 +142,7 @@ class StdioTests(BaseCase):
     def test_internal_error_logs_only_to_stderr(self):
         request = (
             b'{"jsonrpc":"2.0","id":1,"method":"tools/call",'
-            b'"params":{"name":"archive_list","arguments":{}}}\n'
+            b'"params":{"name":"codex_queue","arguments":{}}}\n'
         )
         out = io.BytesIO()
         err = io.StringIO()
@@ -163,7 +161,7 @@ class StdioTests(BaseCase):
         requests = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "archive_list", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "codex_queue", "arguments": {}}},
         ]
         payload = "\n".join(json.dumps(item, ensure_ascii=False) for item in requests) + "\nnot json\n"
         env = {
@@ -217,72 +215,6 @@ class StdioTests(BaseCase):
         self.assertEqual(len(replies), 2)
         tool_names = [tool["name"] for tool in replies[1]["result"]["tools"]]
         self.assertIn("codex_queue", tool_names)
-
-
-class ArchiveListTests(BaseCase):
-    def _write_shared(self, raw) -> None:
-        (self.app / "shared.json").write_text(
-            raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False),
-            encoding="utf-8",
-        )
-
-    def test_empty_and_bad_json(self):
-        self.assertEqual(self.call_tool("archive_list")["archives"], [])
-        self._write_shared("{bad")
-        data = self.call_tool("archive_list")
-        self.assertEqual(data["archives"], [])
-        self.assertIn("error", data)
-        (self.app / "shared.json").write_bytes(b"\xff\xfe")
-        data = self.call_tool("archive_list")
-        self.assertEqual(data["archives"], [])
-        self.assertIn("error", data)
-
-    def test_projection_limit_and_no_resume_leak(self):
-        self._write_shared(
-            {
-                "musey.archive": [
-                    {
-                        "id": "a1",
-                        "at": 100,
-                        "title": "旧",
-                        "spaceName": "S",
-                        "tabName": "T",
-                        "machine": "vps",
-                        "cwd": "/secret/cwd",
-                        "panes": [
-                            {
-                                "cwd": "/work",
-                                "app": "codex",
-                                "resume": ["codex", "resume", "secret-session-id"],
-                            }
-                        ],
-                    },
-                    {
-                        "id": "a2",
-                        "at": 200,
-                        "title": "新",
-                        "panes": [{"cwd": "/work2", "app": "claude"}],
-                    },
-                    None,
-                    {"title": "没有 id"},
-                ]
-            }
-        )
-        data = self.call_tool("archive_list")
-        self.assertEqual([item["id"] for item in data["archives"]], ["a2", "a1"])
-        self.assertEqual(
-            set(data["archives"][0].keys()),
-            {"id", "title", "at", "spaceName", "tabName", "machine", "panes"},
-        )
-        self.assertEqual(set(data["archives"][1]["panes"][0].keys()), {"cwd", "app"})
-        text = json.dumps(data, ensure_ascii=False)
-        self.assertNotIn("secret-session-id", text)
-        self.assertNotIn("/secret/cwd", text)
-        self.assertNotIn("resume", text)
-        limited = self.call_tool("archive_list", {"limit": 1})
-        self.assertEqual(len(limited["archives"]), 1)
-        self.assertEqual(limited["total"], 2)
-        self.assertTrue(limited["hasMore"])
 
 
 class CodexQueueTests(BaseCase):

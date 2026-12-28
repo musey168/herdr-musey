@@ -50,12 +50,9 @@ install_mod() {
 
 install_mod "$REPO/mods/musey-auto-title" auto-title
 install_mod "$REPO/mods/musey-monitor" musey-monitor
-install_mod "$REPO/mods/musey-archive" musey-archive
 install_mod "$REPO/mods/musey-hooks" musey-hooks
-install_mod "$REPO/mods/musey-quick" musey-quick
 install_mod "$REPO/mods/musey-badge" musey-badge
 install_mod "$REPO/mods/musey-terminal-menu" musey-terminal-menu
-install_mod "$REPO/mods/musey-codex-send" musey-codex-send
 install_mod "$REPO/mods/musey-link" musey-link
 install_mod "$REPO/mods/musey-notify" musey-notify
 install_mod "$REPO/mods/musey-files-menu" musey-files-menu

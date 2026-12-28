@@ -1,6 +1,6 @@
 // 收件箱：T3 Code 的 Inbox 风，注意力优先。
 // 置顶的、等你处理的（需要你 / 已完成）排在上面；干活的收进「进行中」；
-// 「已收起」用 Herdr 自己的 tab.settle（还在跑，点一下就回来）；「已归档」还是 musey-archive。
+// 「已收起」用 Herdr 自己的 tab.settle（还在跑，点一下就回来）。
 // 参考 pingdotgg/t3code 的 Sidebar.tsx、threadList.ts、threadInbox.ts（MIT）。
 
 import { div, image, svg } from "gpui-kit";
@@ -24,7 +24,7 @@ export class InboxView {
     this.persist = persist;
     this.hovered = null; // 悬停的卡片（address）或已收起行（tab:<id>）
     this.activeAt = -1; // 正在看的代理卡在列表里的下标，滚动跟随用
-    this.bottomRows = []; // 固定在侧栏底部（不随列表滚）的行：其他机器、已归档
+    this.bottomRows = []; // 固定在侧栏底部（不随列表滚）的行：其他机器
     this.workOpen = localStorage.getItem("inbox.working.open") === "1";
     this.settledOpen = localStorage.getItem("inbox.settled.open") === "1";
   }
@@ -282,7 +282,7 @@ export class InboxView {
       for (const r of shown) shelves.push(this.settledRow(t, r, ctx));
     }
     // 固定在侧栏最底部：已归档永远在最后一个。
-    this.bottomRows = tree.shelf(t);
+    this.bottomRows = [];
 
     out.push(...shelves);
 

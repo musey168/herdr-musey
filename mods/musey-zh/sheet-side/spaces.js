@@ -147,7 +147,7 @@ export class SpaceList {
     this.inbox = new InboxView(cx, this.tree, persist);
     const view = localStorage.getItem("sidebar.view");
     this.inboxMode = view !== "tree" && view !== "spaces";
-    this.bottomRows = []; // 固定在侧栏底部的行（其他机器、已归档）
+    this.bottomRows = []; // 固定在侧栏底部的行（其他机器）
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
@@ -912,7 +912,7 @@ export class SpaceList {
       return list;
     }
     const pinned = this.tree.pinnedSection(t);
-    this.bottomRows = this.tree.shelf(t);
+    this.bottomRows = [];
     setAgentOrder([...this.tree.pinned.map((a) => a.address), ...(this.agentOrder ?? [])]);
     if (!pinned.length) return list;
     if (this.activeAt >= 0) this.activeAt += pinned.length;

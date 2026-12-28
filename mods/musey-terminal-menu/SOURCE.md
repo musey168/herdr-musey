@@ -8,8 +8,3 @@
 ## 本地改动
 
 - 只保留终端右键用到的窗格段（`terminal_menu` 只传 `{tab: "pane", target}`）。
-- 新增「发给 Codex 会话…」：把选中文本（没有选区时取屏幕最后 60 行）带进
-  `musey-codex-send` 对话框。
-- 新增「新建待办」：把选中文本带进 `musey-quick` 快速加待办浮层。
-- 选中文本由 `focused().selection` / `terminals()` 的 selection 加 `terminalRows`
-  切片读出（逻辑在 `lib/selection.js`，纯函数带测试）。

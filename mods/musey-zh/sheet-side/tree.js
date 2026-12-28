@@ -62,7 +62,6 @@ export class AgentTree {
     this.now = 0;
     try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
-    this.archiveOpen = localStorage.getItem("archiveOpen") === "1";
     if (persist) cx.timer.every(30000, (cx) => { if (window()?.visible && agents().length) cx.notify(); });
   }
 
@@ -237,23 +236,7 @@ export class AgentTree {
         cx.notify();
       })
       .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
-    const archive = div()
-      .id(`arch-${a.address}`)
-      .flex_none()
-      .p(2)
-      .rounded(4)
-      .text_color(t.dim)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip("归档（关闭终端、释放内存，可随时恢复）")
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        this.hovered = null;
-        run(`musey-archive.archive-tab-${a.tab}`);
-        cx.notify();
-      })
-      .child(svg("mods/workspace-chrome/archive.svg").size(13));
-    return h_flex().flex_none().gap(2).items_center().child(pin).child(archive);
+    return h_flex().flex_none().gap(2).items_center().child(pin);
   }
 
   row(t, a, subs, indent = 0) {
@@ -358,63 +341,4 @@ export class AgentTree {
     return [head, ...rows];
   }
 
-  // 「已归档」分区：放到最底下，读 musey-archive 的记录。
-  shelf(t) {
-    const archivedRaw = shared("musey.archive");
-    const archived = Array.isArray(archivedRaw) ? archivedRaw : [];
-    if (!archived.length) return [];
-    const open = this.archiveOpen;
-    const now = Date.now();
-    return [v_flex()
-      .flex_none()
-      .child(h_flex()
-        .id("archived-header")
-        .h(32)
-        .mx(2)
-        .px(8)
-        .gap(8)
-        .flex_none()
-        .items_center()
-        .rounded(6)
-        .text_size(12)
-        .font_medium()
-        .text_color(t.dim)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click((_e, cx) => {
-          this.archiveOpen = !this.archiveOpen;
-          if (this.persist) localStorage.setItem("archiveOpen", this.archiveOpen ? "1" : "0");
-          cx.notify();
-        })
-        .child(div().flex_1().tooltip("已归档：终端已关闭、内存已释放；点开恢复会重新拉起并 resume 会话").child("已归档"))
-        .child(div().font_normal().child(String(archived.length)))
-        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none()))
-      .when(open, (el) => el.child(v_flex()
-        .id("archived-list")
-        .max_h(232)
-        .px(8)
-        .pb(8)
-        .gap(2)
-        .overflow_y_scrollbar()
-        .children(archived.map((it) => h_flex()
-          .id(`archived-${it.id}`)
-          .h(30)
-          .px(8)
-          .gap(8)
-          .rounded(8)
-          .flex_none()
-          .items_center()
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
-          .tooltip("点击恢复：重新打开终端并 resume 会话")
-          .on_click(() => run(`musey-archive.restore-${it.id}`))
-          .on_mouse_down("right", (_e, cx) => {
-            cx.stop_propagation();
-            openOverlay({ mod: "musey-zh-agents", kind: "popup", width: 180, height: 80, props: { archiveItem: it.id } });
-          })
-          .child(svg("mods/workspace-chrome/archive.svg").size(13).flex_none().text_color(t.dim))
-          .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(it.title || it.tabName || ""))
-          .when(Boolean(it.spaceNamed) && Boolean(it.spaceName), (el) => el.child(div().flex_none().max_w(70).truncate().text_size(10.5).text_color(t.dim).child(it.spaceName)))
-          .when(it.at, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(duration(now - it.at))))))))];
-  }
 }
