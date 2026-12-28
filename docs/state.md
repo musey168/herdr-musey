@@ -9,7 +9,7 @@
 
 | skill | 来自 |
 | --- | --- |
-| `scope-guard` | 本仓库 `codex/skills/scope-guard/SKILL.md`（`codex/install.sh` 还原） |
+| `scope-guard` | 本仓库 `codex/skills/scope-guard/SKILL.md`（`codex/install.sh` 还原；同时在 `~/.config/pi/skills/scope-guard/SKILL.md` 装一份给 Pi） |
 | `herdr-app`、`herdr-core` | 官方仓库的 SKILL.md，`sync-herdr-skills.sh` 同步；版本对得上时直接用 `vendor/herdr-skills/` 快照 |
 | `ego-browser` | 软链 → `~/.local/share/ego/ego-skills`（ego-browser 自己安装）；快照在 `vendor/ego-browser-skill/` |
 | `.system/` 的 7 个：`create-statusline`、`imagegen`、`match-settings-to-the-task`、`openai-docs`、`review-agent`、`skill-creator`、`skill-installer` | Codex 自带 |
