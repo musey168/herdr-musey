@@ -6,7 +6,6 @@ const os = require("os");
 const path = require("path");
 
 const MAX_MESSAGE = 2000;
-const MAX_INPUT = 1500;
 const MAX_PROMPT = 1000;
 const MAX_TOOL_INPUT = 400;
 const MAX_TOOL_FIELD = 240;
@@ -15,8 +14,6 @@ const MAX_STEP = 300;
 const MAX_EXPLANATION = 500;
 const MAX_ERROR = 300;
 const EVENTS_MAX_BYTES = 1024 * 1024; // events.jsonl 超过 1 MiB 时轮转到 events.jsonl.1
-const APPROVAL_WAIT_MS = 120_000; // 等审批收件箱回复；等不到就不决策，退回 Codex 自己的确认框
-const APPROVAL_POLL_MS = 100;
 
 function appHome() {
   const value = process.env.HERDR_APP_HOME;
@@ -28,10 +25,6 @@ function appHome() {
 
 function eventsFile() {
   return path.join(appHome(), "data", "musey-hooks", "events.jsonl");
-}
-
-function approvalsDir() {
-  return path.join(appHome(), "data", "musey-approvals");
 }
 
 function clipText(value, max) {
@@ -134,12 +127,6 @@ function trimPayload(event, input) {
         tool_name: typeof input.tool_name === "string" ? input.tool_name : null,
         tool_use_id: clipText(input.tool_use_id ?? null, 200),
         tool_input: trimToolInput(input.tool_input),
-        ...agentFields(input),
-      };
-    case "PermissionRequest":
-      return {
-        tool_name: typeof input.tool_name === "string" ? input.tool_name : null,
-        tool_input: clipValue(input.tool_input, MAX_INPUT),
         ...agentFields(input),
       };
     case "PostToolUse": {
@@ -255,119 +242,6 @@ function appendEvent(event, file = eventsFile(), maxBytes = EVENTS_MAX_BYTES) {
   }
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function approvalWaitMs(env = process.env) {
-  const value = Number(env.MUSEY_APPROVAL_WAIT_MS);
-  return Number.isFinite(value) && value >= 0 ? value : APPROVAL_WAIT_MS;
-}
-
-// PermissionRequest 的 hook 输入里没有 tool_use_id；没有就自己起一个不会撞的 id。
-function approvalId(input, event) {
-  const toolUseId = typeof input.tool_use_id === "string" && input.tool_use_id ? input.tool_use_id : "";
-  if (toolUseId) return toolUseId.replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 120);
-  const session = String(event.session_id ?? "s").replace(/-/g, "").slice(0, 8) || "s";
-  return `${session}-${Number(event.ts).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function writeJsonAtomic(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value));
-  fs.renameSync(tmp, file);
-}
-
-// 待审批记录：面板只看这份文件；过期（等不到回复）后由 hook 自己删。
-function pendingRecord(input, event, id, waitMs) {
-  return {
-    id,
-    ts: event.ts,
-    expires_at: event.ts + waitMs,
-    session_id: event.session_id,
-    turn_id: event.turn_id,
-    cwd: event.cwd,
-    terminal: event.terminal,
-    tool_name: typeof input.tool_name === "string" ? input.tool_name : null,
-    tool_input: trimToolInput(input.tool_input),
-    permission_mode: typeof input.permission_mode === "string" ? input.permission_mode : null,
-  };
-}
-
-function readDecision(dir, id) {
-  try {
-    const raw = fs.readFileSync(path.join(dir, "decisions", `${id}.json`), "utf8");
-    const value = JSON.parse(raw);
-    if (!value || (value.behavior !== "allow" && value.behavior !== "deny")) return null;
-    return value;
-  } catch {
-    return null;
-  }
-}
-
-async function waitForDecision(dir, id, waitMs, pollMs = APPROVAL_POLL_MS) {
-  const deadline = Date.now() + waitMs;
-  for (;;) {
-    const decision = readDecision(dir, id);
-    if (decision) return decision;
-    if (Date.now() >= deadline) return null;
-    await sleep(Math.min(pollMs, Math.max(1, deadline - Date.now())));
-  }
-}
-
-function appendApprovalHistory(dir, entry) {
-  try {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    fs.appendFileSync(path.join(dir, "history.jsonl"), `${JSON.stringify(entry)}\n`);
-  } catch {
-    // 历史写失败不影响审批结果
-  }
-}
-
-function removeQuietly(file) {
-  try {
-    fs.unlinkSync(file);
-  } catch {
-    // 文件可能已被删
-  }
-}
-
-// PermissionRequest：写 pending 等面板给 allow/deny；超时就不输出，交回 Codex 的确认框。
-async function handlePermissionRequest(input, event, env = process.env) {
-  const dir = approvalsDir();
-  const waitMs = approvalWaitMs(env);
-  const id = approvalId(input, event);
-  const record = pendingRecord(input, event, id, waitMs);
-  let decision = null;
-  try {
-    writeJsonAtomic(path.join(dir, "pending", `${id}.json`), record);
-    decision = await waitForDecision(dir, id, waitMs);
-  } catch {
-    decision = null;
-  }
-  removeQuietly(path.join(dir, "pending", `${id}.json`));
-  removeQuietly(path.join(dir, "decisions", `${id}.json`));
-  const decidedAt = Date.now();
-  const entry = {
-    id,
-    ts: event.ts,
-    decided_at: decidedAt,
-    session_id: event.session_id,
-    cwd: event.cwd,
-    terminal: event.terminal,
-    tool_name: record.tool_name,
-    behavior: decision ? decision.behavior : "timeout",
-  };
-  appendApprovalHistory(dir, entry);
-  if (!decision) return null; // 没有决定：stdout 留空，Codex 走自己的审批界面
-  const message = typeof decision.message === "string" && decision.message ? decision.message : undefined;
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PermissionRequest",
-      decision: message ? { behavior: decision.behavior, message } : { behavior: decision.behavior },
-    },
-  };
-}
-
 function readStdin() {
   return new Promise((resolve) => {
     let data = "";
@@ -394,14 +268,6 @@ async function main() {
   } catch {
     // 写盘失败也不能影响 Codex 主流程。
   }
-  if (event.event === "PermissionRequest") {
-    try {
-      const output = await handlePermissionRequest(input, event);
-      if (output) process.stdout.write(`${JSON.stringify(output)}\n`);
-    } catch {
-      // 收件箱出问题也不能影响 Codex 主流程：不输出，走它自己的确认框。
-    }
-  }
 }
 
 if (require.main === module) {
@@ -411,7 +277,6 @@ if (require.main === module) {
 module.exports = {
   appHome,
   eventsFile,
-  approvalsDir,
   EVENTS_MAX_BYTES,
   clipText,
   clipValue,
@@ -420,10 +285,4 @@ module.exports = {
   normalizeEvent,
   rotateIfNeeded,
   appendEvent,
-  approvalId,
-  approvalWaitMs,
-  pendingRecord,
-  readDecision,
-  waitForDecision,
-  handlePermissionRequest,
 };
