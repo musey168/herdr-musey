@@ -5,10 +5,16 @@
 #   sh codex/install.sh --dry-run                   只打印将写入的文件
 #   sh codex/install.sh                             备份后写入 $CODEX_HOME（默认 ~/.codex）
 #   CODEX_HOME=/tmp/codex-verify sh codex/install.sh   还原到独立目录（验收用）
+#
+# Pi 也用同一个 scope-guard skill：装了 Pi（有 ~/.config/pi）时另写一份到 $PI_SKILLS。
 set -eu
 
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 CODEX_HOME=${CODEX_HOME:-$HOME/.codex}
+PI_SKILLS=${PI_SKILLS:-$HOME/.config/pi/skills}
+# 没装 Pi 的机器不建 ~/.config/pi 目录。
+INSTALL_PI=0
+if [ -d "$(dirname "$PI_SKILLS")" ]; then INSTALL_PI=1; fi
 DRY_RUN=0
 case "${1:-}" in
 	--dry-run) DRY_RUN=1 ;;
@@ -35,6 +41,11 @@ if [ "$DRY_RUN" = 1 ]; then
 	echo "  scripts/worktree-sweep.js"
 	echo "  scripts/sync-herdr-skills.sh"
 	echo "  skills/scope-guard/SKILL.md"
+	if [ "$INSTALL_PI" = 1 ]; then
+		echo "  pi skills/scope-guard/SKILL.md  <- skills/scope-guard/SKILL.md（${PI_SKILLS}）"
+	else
+		echo "  pi skills/scope-guard/SKILL.md  跳过（$(dirname "$PI_SKILLS") 不存在）"
+	fi
 	echo "  vendor/herdr-skills/（herdr-app / herdr-core 的 SKILL.md 快照）"
 	echo "  bailian-models.json"
 	echo "  （config.toml 含 [mcp_servers.musey]；先跑根目录 install.sh 安装 mcp/musey）"
@@ -68,6 +79,15 @@ cp "$REPO/hooks/git-identity-guard.js" "$CODEX_HOME/scripts/git-identity-guard.j
 cp "$REPO/hooks/worktree-sweep.js" "$CODEX_HOME/scripts/worktree-sweep.js"
 cp "$REPO/scripts/sync-herdr-skills.sh" "$CODEX_HOME/scripts/sync-herdr-skills.sh"
 cp "$REPO/skills/scope-guard/SKILL.md" "$CODEX_HOME/skills/scope-guard/SKILL.md"
+if [ "$INSTALL_PI" = 1 ]; then
+	pi_skill=$PI_SKILLS/scope-guard/SKILL.md
+	if [ -e "$pi_skill" ]; then
+		mkdir -p "$BACKUP/pi-skills/scope-guard"
+		cp "$pi_skill" "$BACKUP/pi-skills/scope-guard/SKILL.md"
+	fi
+	mkdir -p "$PI_SKILLS/scope-guard"
+	cp "$REPO/skills/scope-guard/SKILL.md" "$pi_skill"
+fi
 cp "$REPO/models/bailian-models.json" "$CODEX_HOME/bailian-models.json"
 mkdir -p "$CODEX_HOME/vendor/herdr-skills"
 cp -R "$REPO/../vendor/herdr-skills/." "$CODEX_HOME/vendor/herdr-skills/"
@@ -80,6 +100,7 @@ chmod +x "$CODEX_HOME/scripts/session-start-context.js" \
 	"$CODEX_HOME/scripts/sync-herdr-skills.sh"
 
 echo "已写入 $CODEX_HOME"
+if [ "$INSTALL_PI" = 1 ]; then echo "已写入 Pi skill：$PI_SKILLS/scope-guard/SKILL.md"; fi
 echo "备份：$BACKUP"
 echo
 echo "接下来："
