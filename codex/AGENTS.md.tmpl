@@ -37,15 +37,4 @@
 - 改 `~/.codex` 先备份：写成 `<文件名>.bak`，同名覆盖只留最新一份（别按时间戳堆）；看现状只认正式文件，别读 `.bak`。Herdr 先读 `~/.config/herdr-app/AGENTS.md`。
 - herdr 相关操作都要在 Herdr app 窗口可见（不能只在 `hc ls` 里有）：默认放当前 space 的新 tab、不抢焦点（`herdr-app do tab.new … --focus false`）；分屏用 `pane.split`，新 space 用 `space.new`；用 `hc run` 时加 `--label herdr.space=<space id>`（可加 `herdr.tab=<tab id>`）。不要用 `--no-parent` / `--no-notify` 把终端藏起来。
 
-## Herdr 多 Agent（互审 / Chief-of-Staff）
-- 两个 Agent：Codex CLI（provider `bailian-cli`、模型 `deepseek-v4.1-flash-1214`）+ Claude Code（命令 `claude`，走百炼 Token Plan 的 Anthropic 端点 `https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic`、模型 `qwen4-max`、1M 上下文）。配置写在 `~/.claude/settings.json` 的 `env`（含 `ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL` / `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000`）。
-- 改某个 Agent 的百炼配置：`bl config agent --agent <claude-code|codex|opencode|pi|qwen-code> --region cn-beijing --api-key <key> --model <model>`；key 在 `~/.bailian/config.json` 的 `token-plan.api_key`（别回显）。`claude` 在 `~/.local/bin/claude`（软链到 nvm 全局，herdr-core 的 PATH 没有 nvm 的 bin）。
-- herdr skill 两边都装：Codex `~/.codex/skills/{herdr-core,herdr-app}`，Claude Code `~/.claude/skills/{herdr-core,herdr-app}`（同一份）；`$HC_TERMINAL_ID` 有值时 agent 自己就会用 `hc`。
-- herdr-core 模板（`~/.config/herdr-core/templates/`，源在仓库 `herdr-core/templates/`）：codex 版 `reviewer` / `fix` / `test` / `release`，claude 版 `reviewer-claude` / `fix-claude`。
-- 互审：主 agent 起子 agent —— `hc run --bg --name rev --cwd <repo> reviewer-claude "<范围>；只读；按严重度；完 hc send $HC_TERMINAL_ID"`，再 `hc wait rev`；报告以 `<hc from="t1jr rev">…</hc>` 回到发起方输入。手动版：同一 space 两个 pane，一个 `codex --no-daemon` 一个 `claude`，`hc ls` 找名字、`hc send <名字>` 说话、`hc wait <名字>` 等结果。
-- Claude Code 首次进某个 repo 会弹 `Trust this folder?`：选 Yes 记进 `~/.claude.json` 的 `projects[<绝对路径>].hasTrustDialogAccepted`；`hc run --bg` 卡在这时 `hc read <t>` 看到，`hc keys <t> down enter`。
-- 一个 space 一个 repo：`herdr-app do space.new --name <repo> --folder <path> --argv '["codex","--no-daemon"]'`；tab 用任务名 `herdr-app do tab.new --name "<任务>" --argv '["claude"]' --task "…"`。
-- worktree 绑 space：左侧栏 space 右键「新建 worktree」→ 填分支名 → 在 `~/.worktrees/<repo>/<branch>` 建 checkout 并建 space（`settings.json` 的 `worktrees.directory` 指向 `~/.worktrees`）；「移除 worktree」= 关终端 + `git worktree remove`（有未提交会先警告）。
-- Chief-of-Staff：常驻 chief（Codex）只跟你对话；它用 `hc run --bg --name lead-<x> --cwd <repo> claude "…"` 起 worker、`hc wait --children all` 收结果、汇总给你。worker 用 `hc send $HC_TERMINAL_ID` 汇报。
-
 @{{CODEX_HOME}}/RTK.md
