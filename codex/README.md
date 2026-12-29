@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `config.toml.tmpl` | `~/.codex/config.toml` | 全局配置模板（含 `[mcp_servers.musey]` / `[mcp_servers.musey-context]`、`tui.status_line_provider`），`{{CODEX_HOME}}` 渲染成本机路径 |
 | `AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | 全局规则，`{{HOME}}` 渲染成本机 home |
-| `hooks.json.tmpl` | `~/.codex/hooks.json` | 13 个事件的 hook：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest |
+| `hooks.json.tmpl` | `~/.codex/hooks.json` | 13 个事件的 hook：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest；`PreToolUse` 里另有一组 `rtk hook codex`（rtk 安装的，见下） |
 | `hooks/session-start-context.js` | `~/.codex/scripts/session-start-context.js` | 开工时读项目现状文件 |
 | `hooks/stop-plan-guard.js` | `~/.codex/scripts/stop-plan-guard.js` | 计划没做完时拦一次 Stop |
 | `hooks/event-bridge.js` | `~/.codex/scripts/event-bridge.js` | 把 hook 事件裁剪后追加到 `~/.config/herdr-app/data/musey-hooks/events.jsonl`（超过 1 MiB 轮转） |
@@ -19,7 +19,7 @@
 | `models/bailian-models.json` | `~/.codex/bailian-models.json` | 百炼模型目录：只留 `deepseek-v4.1-flash-1214`，`base_instructions` 是精简版（7,194 字符 ≈ 1.9k tok） |
 | `../vendor/herdr-skills/` | `~/.codex/vendor/herdr-skills/` | `herdr-app` / `herdr-core` 的 `SKILL.md` 本地快照，`sync-herdr-skills.sh` 版本对得上时优先用它 |
 
-没有收进来的：`auth.json`、`sessions/`、`history.jsonl`、`*.sqlite*`、插件缓存、`[projects.*]` 信任记录、`[hooks.state]` 信任哈希、`~/.codex/skills/.system/`（Codex 自带）。
+没有收进来的：`auth.json`、`sessions/`、`history.jsonl`、`*.sqlite*`、插件缓存、`[projects.*]` 信任记录、`[hooks.state]` 信任哈希、`~/.codex/skills/.system/`（Codex 自带）、`~/.codex/RTK.md`（rtk 生成）。
 `ego-browser` 由 Ego lite 自己安装，`vendor/ego-browser-skill/` 里另存了一份快照（见 `vendor/README.md`）。
 
 ## 还原
@@ -37,6 +37,7 @@ sh codex/install.sh
 2. 首次启动 `codex` 时按提示信任 hooks —— `[hooks.state]` 的哈希跟本机路径绑定，不入库。
 3. herdr 两个 skill：`sh ~/.codex/scripts/sync-herdr-skills.sh`（版本和 `vendor/herdr-skills/VERSIONS` 对得上就直接用本地快照，不然回退 GitHub）。
 4. 装了 ego-browser 的话建软链：`ln -s ~/.local/share/ego/ego-skills ~/.codex/skills/ego-browser`。
+5. rtk：`brew install rtk`，然后 `rtk init --global --codex` 写 `~/.codex/RTK.md`（模板里已带 `AGENTS.md` 的 `@RTK.md` 引用和 `hooks.json` 的 `rtk hook codex`，重跑幂等）。
 
 ## 脱敏规则
 
