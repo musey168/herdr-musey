@@ -106,6 +106,5 @@ echo
 echo "接下来："
 echo "  1. export BAILIAN_API_KEY=...（写进 ~/.zshrc）"
 echo "  2. 首次 codex 启动时按提示信任 hooks"
-echo "  3. codex plugin add mattpocock-skills@mattpocock"
-echo "  4. sh $CODEX_HOME/scripts/sync-herdr-skills.sh"
-echo "  5. 根目录 sh install.sh（安装 mcp/musey；config.toml 已注册 musey MCP）"
+echo "  3. sh $CODEX_HOME/scripts/sync-herdr-skills.sh"
+echo "  4. 根目录 sh install.sh（安装 mcp/musey；config.toml 已注册 musey MCP）"
