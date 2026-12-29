@@ -146,6 +146,9 @@ PreModelRequest / PostModelRequest`），把精简后的事件追加到 `~/.conf
 （commit message 里只是提到这些词不算）。GitHub 按邮箱认作者、也把 Co-authored-by 里的人算成 contributor，
 写错或乱加会多出陌生 contributor。
 
+`PreToolUse` 里还有一组不是本仓库脚本的 `rtk hook codex`（`rtk init --global --codex` 写入）：把支持的 Bash 命令改写成
+`rtk …`（`permissionDecision: allow` + `updatedInput`），让命令输出先经 RTK 压缩再进上下文；其余命令原样放行。
+
 `mods/musey-hooks` 常驻监听这个文件：本轮完成 / 需要确认 / 被中断 / 上下文压缩后发通知（窗口在前台且终端已聚焦时不重复；
 窗口不在前台时即使终端聚焦也提醒；Herdr 已弹 needs you 时不重复；标题带 space 名），
 session 状态记录最近 prompt、压缩状态、subagent 和最近工具（工具活动最多每 2 秒写一次 shared，避免频繁重绘），并把 session、

@@ -33,6 +33,7 @@
 - 13 个事件：SessionStart / SessionEnd / UserPromptSubmit / PreToolUse / PostToolUse / PreCompact / PostCompact / SubagentStart / SubagentStop / Stop / Interrupt / PreModelRequest / PostModelRequest。
 - SessionStart 另带两条 firstmate 工具链的 ambient context hook：`gh-axi`、`chrome-devtools-axi`（由各自的 `setup hooks` 写入，未安装时 Codex 会等 `/hooks` 里信任）。`lavish-axi` 已卸载，对应 hook 已移除。
 - 5 个脚本（`~/.codex/scripts/`）：`session-start-context.js`（开工读项目现状）、`stop-plan-guard.js`（计划没做完拦一次 Stop）、`event-bridge.js`（事件写进 `~/.config/herdr-app/data/musey-hooks/events.jsonl`）、`git-identity-guard.js`（PreToolUse 拦 `git -c user.name/user.email`、`--author`、`GIT_AUTHOR_*` 临时改 commit 身份）、`worktree-sweep.js`（SessionEnd 清已合并且干净的 `codex/*` worktree）。
+- PreToolUse 还有一组 `rtk hook codex`（`rtk init --global --codex` 写入，不是本仓库脚本）：把支持的 Bash 命令改写成 `rtk <cmd>`（`permissionDecision: allow` + `updatedInput`），其余命令原样放行。
 - 改动 `hooks.json` 后要在 Codex 的 `/hooks` 里重新信任（`[hooks.state]` 哈希跟本机绑定，不进仓库）。
 
 ### 其他 Codex 设置
@@ -40,6 +41,7 @@
 - 模型：`deepseek-v4.1-flash-1214`，provider `bailian-cli`（本机 `config.toml` 直接写 `experimental_bearer_token`，没设 `BAILIAN_API_KEY`；仓库模板用 `env_key`）；1M 上下文，自动压缩 600000。
 - statusline：`musey-context` 的 `statusline` 工具 + 7 段（model-with-reasoning / current-dir / git-branch / thread-name / run-state / task-progress / thread-id）。
 - 全局规则：`~/.codex/AGENTS.md`（源 `codex/AGENTS.md.tmpl`）；模型目录：`~/.codex/bailian-models.json`（源 `codex/models/`，只留 `deepseek-v4.1-flash-1214`，`base_instructions` 精简版 7,194 字符）。
+- rtk 1.3.0（Homebrew）：`rtk init --global --codex` 接入 Codex（`~/.codex/RTK.md`、`AGENTS.md` 末尾 `@/Users/csb/.codex/RTK.md`、上面的 `rtk hook codex`）；rtk 自己的配置在 `~/Library/Application Support/rtk/config.toml`（awareness `default`、tracking 90 天、recall sqlite 30 天、telemetry 关），全局过滤规则在 `~/Library/Application Support/rtk/filters.toml`。
 - 共享 app-server daemon 已停（`features.daemon_auto_start = false`，Herdr 里的 Codex 用 `codex --no-daemon`）。
 - 完整字段看 `codex/config.toml.tmpl`。
 

@@ -36,3 +36,5 @@
 - GitHub EOF/SSL 先重试，再 `env -u ALL_PROXY -u HTTPS_PROXY -u HTTP_PROXY -u all_proxy -u https_proxy -u http_proxy <命令>`。
 - 改 `~/.codex` 先备份：写成 `<文件名>.bak`，同名覆盖只留最新一份（别按时间戳堆）；看现状只认正式文件，别读 `.bak`。Herdr 先读 `~/.config/herdr-app/AGENTS.md`。
 - herdr 相关操作都要在 Herdr app 窗口可见（不能只在 `hc ls` 里有）：默认放当前 space 的新 tab、不抢焦点（`herdr-app do tab.new … --focus false`）；分屏用 `pane.split`，新 space 用 `space.new`；用 `hc run` 时加 `--label herdr.space=<space id>`（可加 `herdr.tab=<tab id>`）。不要用 `--no-parent` / `--no-notify` 把终端藏起来。
+
+@{{CODEX_HOME}}/RTK.md
