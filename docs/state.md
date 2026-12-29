@@ -13,13 +13,12 @@
 | `herdr-app`、`herdr-core` | 官方仓库的 SKILL.md，`sync-herdr-skills.sh` 同步；版本对得上时直接用 `vendor/herdr-skills/` 快照 |
 | `ego-browser` | 软链 → `~/.local/share/ego/ego-skills`（ego-browser 自己安装）；快照在 `vendor/ego-browser-skill/` |
 | `.system/` 的 7 个：`create-statusline`、`imagegen`、`match-settings-to-the-task`、`openai-docs`、`review-agent`、`skill-creator`、`skill-installer` | Codex 自带 |
-| `mattpocock-skills:*`（39 个，engineering / productivity / in-progress / misc） | 插件 `mattpocock-skills@mattpocock` 带；快照在 `vendor/mattpocock-skills/` |
+
+`mattpocock-skills` 插件已卸载（2026-12-29，marketplace 一并移除）；快照仍在 `vendor/mattpocock-skills/`。
 
 ### plugins（`~/.codex/config.toml` 的 `[marketplaces.*]` / `[plugins.*]`）
 
-| 插件 | 状态 | 来源 |
-| --- | --- | --- |
-| `mattpocock-skills@mattpocock` | 开启 | marketplace `mattpocock`：`https://github.com/mattpocock/skills.git`；缓存版本 1.3.2 |
+当前没有已安装插件。
 
 ### MCP servers（`~/.codex/config.toml` 的 `[mcp_servers.*]`）
 

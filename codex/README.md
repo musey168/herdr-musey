@@ -35,9 +35,8 @@ sh codex/install.sh
 
 1. `export BAILIAN_API_KEY=...`（写进 `~/.zshrc`）。配置用 `env_key`，密钥不入库；`experimental_bearer_token` 是 Codex 不推荐的写法。
 2. 首次启动 `codex` 时按提示信任 hooks —— `[hooks.state]` 的哈希跟本机路径绑定，不入库。
-3. 装 mattpocock 插件：`codex plugin add mattpocock-skills@mattpocock`（marketplace 来源已在 config 里）。
-4. herdr 两个 skill：`sh ~/.codex/scripts/sync-herdr-skills.sh`（版本和 `vendor/herdr-skills/VERSIONS` 对得上就直接用本地快照，不然回退 GitHub）。
-5. 装了 ego-browser 的话建软链：`ln -s ~/.local/share/ego/ego-skills ~/.codex/skills/ego-browser`。
+3. herdr 两个 skill：`sh ~/.codex/scripts/sync-herdr-skills.sh`（版本和 `vendor/herdr-skills/VERSIONS` 对得上就直接用本地快照，不然回退 GitHub）。
+4. 装了 ego-browser 的话建软链：`ln -s ~/.local/share/ego/ego-skills ~/.codex/skills/ego-browser`。
 
 ## 脱敏规则
 
