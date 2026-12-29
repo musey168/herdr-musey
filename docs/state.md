@@ -37,7 +37,7 @@
 
 ### 其他 Codex 设置
 
-- 模型：`deepseek-v4.1-flash-1214`，provider `bailian-cli`（本机 `config.toml` 直接写 `experimental_bearer_token`，没设 `BAILIAN_API_KEY`；仓库模板用 `env_key`）；1M 上下文，自动压缩 400000。
+- 模型：`deepseek-v4.1-flash-1214`，provider `bailian-cli`（本机 `config.toml` 直接写 `experimental_bearer_token`，没设 `BAILIAN_API_KEY`；仓库模板用 `env_key`）；1M 上下文，自动压缩 600000。
 - statusline：`musey-context` 的 `statusline` 工具 + 7 段（model-with-reasoning / current-dir / git-branch / thread-name / run-state / task-progress / thread-id）。
 - 全局规则：`~/.codex/AGENTS.md`（源 `codex/AGENTS.md.tmpl`）；模型目录：`~/.codex/bailian-models.json`（源 `codex/models/`，只留 `deepseek-v4.1-flash-1214`，`base_instructions` 精简版 7,194 字符）。
 - 共享 app-server daemon 已停（`features.daemon_auto_start = false`，Herdr 里的 Codex 用 `codex --no-daemon`）。

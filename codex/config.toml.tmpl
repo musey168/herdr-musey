@@ -14,8 +14,8 @@ model = "deepseek-v4.1-flash-1214"
 model_provider = "bailian-cli"
 model_catalog_json = "{{CODEX_HOME}}/bailian-models.json"
 model_context_window = 1000000
-# 自动压缩阈值：1M 窗口的 40%（官方默认是窗口的 90%；对 272K 小窗口模型会被 90% 上限自动截断）
-model_auto_compact_token_limit = 400000
+# 自动压缩阈值：1M 窗口的 60%（官方默认是窗口的 90%；对 272K 小窗口模型会被 90% 上限自动截断）
+model_auto_compact_token_limit = 600000
 web_search = "disabled"
 forced_login_method = "api"
 # AGENTS.md 体积上限（官方默认 32768 字节）：firstmate 的 AGENTS.md 约 52KB，默认值会在第 8 节处截断，调到 65536 以完整载入
