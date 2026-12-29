@@ -39,7 +39,7 @@ musey 的自用工作台：Herdr.app 的 `musey` 布局、本机监控、中文�
 | `mods/musey-files-menu/` | 文件面板右键菜单：打开、用默认程序打开、在访达中显示、复制路径、重命名、新建文件/文件夹、移到废纸篓 |
 | `mods/musey-quiet/` | 窗格标题的外观 |
 | `mods/musey-zh/` | Herdr 官方 mod 的中文克隆，装成 `musey-zh-<id>`，官方目录不动 |
-| `herdr-core/templates/` | herdr-core 模板：`reviewer` / `fix` / `test` / `release`，`hc run <模板名>` 用 |
+| `herdr-core/templates/` | herdr-core 模板：codex 版 `reviewer` / `fix` / `test` / `release`，claude 版 `reviewer-claude` / `fix-claude`，`hc run <模板名>` 用 |
 | `mcp/musey/` | MCP server（stdio）：3 个受控动作工具（发话、归档/恢复） |
 | `themes/musey-light.json` | 浅色主题 `musey-light` |
 | `vendor/` | 外部资产快照（mattpocock skills、herdr skills、ego-browser skill、herdr-auto-title）+ 版本台账，见 [vendor/README.md](vendor/README.md) |
